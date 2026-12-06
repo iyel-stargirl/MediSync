@@ -67,9 +67,21 @@ const uid = () =>
   Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
 const today = () => new Date().toISOString().slice(0, 10);
 const KEY = "medisync.v1";
+const PREFS_KEY = "medisync.preferences.v1";
+const BACKUP_STATUS_KEY = "medisync.backup.lastDownloadedAt";
+const BACKUP_REMINDER_MS = 30 * 24 * 60 * 60 * 1000;
+const PREFS = { compact: false, largeText: false, reduceMotion: false };
+try {
+  const savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+  if (savedPrefs && typeof savedPrefs === "object" && !Array.isArray(savedPrefs))
+    Object.keys(PREFS).forEach((key) => (PREFS[key] = savedPrefs[key] === true));
+} catch (error) {
+  console.error("Could not read saved preferences.", error);
+}
+const motionPreference = matchMedia("(prefers-reduced-motion:reduce)");
 const M = window.Motion,
-  RM = matchMedia("(prefers-reduced-motion:reduce)").matches,
   EZ = [0.22, 1, 0.36, 1];
+let RM = motionPreference.matches || PREFS.reduceMotion;
 let LN = null;
 try {
   if (window.Lenis && !RM) {
@@ -82,6 +94,51 @@ try {
 } catch (e) {
   LN = null;
 }
+function savePreferences() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(PREFS));
+    return true;
+  } catch (error) {
+    console.error("Could not save preferences.", error);
+    toast("Could not save settings in this browser.");
+    return false;
+  }
+}
+function lastBackupTimestamp() {
+  try {
+    const timestamp = Number(localStorage.getItem(BACKUP_STATUS_KEY));
+    return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
+  } catch (error) {
+    console.error("Could not read backup status.", error);
+    return null;
+  }
+}
+function applyAccessibilityPreferences(preservingSwitch = null) {
+  const root = document.documentElement;
+  root.classList.toggle("compact-layout", PREFS.compact);
+  root.classList.toggle("large-text", PREFS.largeText);
+  RM = motionPreference.matches || PREFS.reduceMotion;
+  root.classList.toggle("reduce-motion", RM);
+  // Keep native scrolling available instead of stopping Lenis entirely.
+  if (LN) LN.options.smoothWheel = !RM;
+  if (RM) {
+    document.getAnimations?.().forEach((animation) => {
+      const target = animation.effect?.target;
+      if (
+        !(target instanceof Element) ||
+        !preservingSwitch?.contains(target)
+      ) {
+        animation.cancel();
+      }
+    });
+    document
+      .querySelectorAll("#main [style*='opacity: 0']")
+      .forEach((element) => (element.style.opacity = ""));
+  }
+}
+motionPreference.addEventListener?.("change", () =>
+  applyAccessibilityPreferences(),
+);
 const top0 = () => {
   LN ? LN.scrollTo(0, { immediate: true }) : scrollTo(0, 0);
 };

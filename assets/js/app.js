@@ -674,10 +674,11 @@ function formatEmergencyContacts(value) {
     .join("; ");
 }
 function downloadBackup() {
+  const timestamp = Date.now();
   const backup = {
     format: "MediSync backup",
     version: 1,
-    exportedAt: new Date().toISOString(),
+    exportedAt: new Date(timestamp).toISOString(),
     studentProfiles: DB.students,
     consultations: DB.visits,
   };
@@ -686,9 +687,18 @@ function downloadBackup() {
     JSON.stringify(backup, null, 2),
     "application/json;charset=utf-8",
   );
+  try {
+    localStorage.setItem(BACKUP_STATUS_KEY, String(timestamp));
+  } catch (error) {
+    console.error("Could not save backup status.", error);
+    toast("Backup downloaded, but its status could not be saved in this browser.");
+    render(1);
+    return;
+  }
   toast(
     `Backup downloaded: ${DB.students.length} student profiles and ${DB.visits.length} consultations.`,
   );
+  render(1);
 }
 async function restoreBackupFile(file) {
   let backup;
@@ -841,6 +851,28 @@ function closeDatePicker(restoreFocus = false) {
 }
 
 document.addEventListener("click", (e) => {
+  const preferenceToggle = e.target.closest("[data-pref-toggle]");
+  if (preferenceToggle) {
+    const preferenceKey = {
+      compact: "compact",
+      largeText: "largeText",
+      reduceMotion: "reduceMotion",
+    }[preferenceToggle.dataset.prefToggle];
+    if (!preferenceKey) return;
+    const previous = PREFS[preferenceKey];
+    PREFS[preferenceKey] = !previous;
+    if (!savePreferences()) {
+      PREFS[preferenceKey] = previous;
+      return;
+    }
+    preferenceToggle.classList.toggle("is-on", PREFS[preferenceKey]);
+    preferenceToggle.setAttribute(
+      "aria-checked",
+      String(PREFS[preferenceKey]),
+    );
+    applyAccessibilityPreferences(preferenceToggle);
+    return;
+  }
   const t = e.target.closest("[data-a]");
   if (!t) {
     const studentSearch = e.target.closest("[data-student-search]");
@@ -1288,6 +1320,7 @@ const obs = new MutationObserver(() => {
 obs.observe(document.body, { childList: true, subtree: true });
 addEventListener("resize", () => moveNv(1));
 document.fonts && document.fonts.ready.then(() => moveNv(1));
+applyAccessibilityPreferences();
 themeIcon();
 $("#logo").innerHTML = ic("heart");
 route();
