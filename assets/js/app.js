@@ -292,11 +292,6 @@ function ask(msg, label, fn) {
     `<h2 style="margin-top:0">${msg}</h2><div class="qa" style="margin-top:16px"><button class="btn d" data-a="yes">${label}</button><button class="btn" data-a="mclose2">Cancel</button></div>`,
   );
 }
-function dataBox(t, txt, restore) {
-  modal(
-    `<h2 style="margin-top:0">${t}</h2><textarea id="box" style="min-height:200px;font:12px monospace" ${restore ? 'placeholder="Paste backup here"' : "readonly"}>${esc(txt || "")}</textarea><div class="qa" style="margin-top:14px">${restore ? '<button class="btn p" data-a="doRestore">Restore</button>' : '<button class="btn p" data-a="copy">Copy to clipboard</button>'}<button class="btn" data-a="mclose2">Close</button></div>${restore ? '<div class="note">Restoring replaces all current records.</div>' : ""}`,
-  );
-}
 function studentLabel(student) {
   return `${fullName(student)} (${student.studentId})`;
 }
@@ -387,7 +382,115 @@ function visitSummaryModal(vid) {
     <div class="qa visit-summary-actions"><button class="btn" data-a="print-consultation" aria-label="Print consultation">${ic("printer")}Print</button><button class="btn p" data-a="visit" data-vid="${esc(visit.id)}">Edit consultation</button><button class="btn" data-a="mclose2">Close</button></div>`);
 }
 
-const csvCell = (x) => '"' + String(x ?? "").replace(/"/g, '""') + '"';
+const csvCell = (value) => {
+  const text = String(value ?? "");
+  const safeText = /^[\t\r\n ]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+};
+function downloadFile(filename, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function downloadCsv(filename, headers, rows, label) {
+  const csv = [headers, ...rows]
+    .map((row) => row.map(csvCell).join(","))
+    .join("\r\n");
+  downloadFile(
+    `${filename}-${today()}.csv`,
+    `\uFEFF${csv}`,
+    "text/csv;charset=utf-8",
+  );
+  toast(`${label} downloaded.`);
+}
+function formatEmergencyContacts(value) {
+  if (value === "N/A") return value;
+  let contacts = value;
+  if (typeof value === "string") {
+    try {
+      contacts = JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }
+  if (!Array.isArray(contacts)) return value;
+  return contacts
+    .map((contact) =>
+      [
+        contact.name,
+        contact.relationship,
+        contact.age ? `${contact.age} yrs` : "",
+        contact.phone,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    )
+    .filter(Boolean)
+    .join("; ");
+}
+function downloadBackup() {
+  const backup = {
+    format: "MediSync backup",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    studentProfiles: DB.students,
+    consultations: DB.visits,
+  };
+  downloadFile(
+    `MediSync-backup-${today()}.json`,
+    JSON.stringify(backup, null, 2),
+    "application/json;charset=utf-8",
+  );
+  toast(
+    `Backup downloaded: ${DB.students.length} student profiles and ${DB.visits.length} consultations.`,
+  );
+}
+async function restoreBackupFile(file) {
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch {
+    toast("Could not read that file as a MediSync JSON backup.");
+    return;
+  }
+  if (!backup || typeof backup !== "object" || Array.isArray(backup)) {
+    toast("That is not a valid MediSync backup.");
+    return;
+  }
+  const students = backup.studentProfiles ?? backup.students;
+  const visits = backup.consultations ?? backup.visits;
+  const isRecordList = (records) =>
+    Array.isArray(records) &&
+    records.every(
+      (record) =>
+        record && typeof record === "object" && !Array.isArray(record),
+    );
+  if (!isRecordList(students) || !isRecordList(visits)) {
+    toast("That backup must contain student profiles and consultations.");
+    return;
+  }
+  ask(
+    "Restoring replaces the student profiles and consultations in this browser.",
+    "Restore backup",
+    () => {
+      const previous = DB;
+      DB = { students, visits };
+      if (!save()) {
+        DB = previous;
+        return;
+      }
+      toast("Backup restored.");
+      close();
+      render();
+    },
+  );
+}
 let calendarState = null;
 const dateIso = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -661,27 +764,14 @@ document.addEventListener("click", (e) => {
     const f = cb;
     cb = null;
     f && f();
-  } else if (a === "backup") dataBox("Backup", JSON.stringify(DB));
-  else if (a === "restore") dataBox("Restore from backup", "", true);
-  else if (a === "copy") {
-    const b = $("#box");
-    b.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch (x) {}
-    toast(ok ? "Copied" : "Select the text and copy it manually");
-  } else if (a === "doRestore") {
-    try {
-      const d = JSON.parse($("#box").value);
-      if (!Array.isArray(d.students) || !Array.isArray(d.visits)) throw 0;
-      DB = { students: d.students, visits: d.visits };
-      if (save()) toast("Backup restored");
-      close();
-      render();
-    } catch (x) {
-      toast("That isn’t a valid MediSync backup.");
+  } else if (a === "backup") downloadBackup();
+  else if (a === "restore") {
+    const input = $("#backupFile");
+    if (!input) {
+      toast("Backup file picker is unavailable.");
+      return;
     }
+    input.click();
   } else if (a === "wipe")
     ask(
       "Delete all records and consultations? Make a backup first.",
@@ -693,37 +783,47 @@ document.addEventListener("click", (e) => {
         render();
       },
     );
-  else if (a === "csv")
-    dataBox(
-      "Records (CSV)",
-      [KEYS.map((k) => k[1]).join(",")]
-        .concat(
-          DB.students.map((s) => KEYS.map((k) => csvCell(s[k[0]])).join(",")),
-        )
-        .join("\n"),
+  else if (a === "csv") {
+    const headers = KEYS.map((field) => field[1]);
+    const rows = DB.students.map((student) =>
+      KEYS.map(([key]) =>
+        key === "emergencyContacts"
+          ? formatEmergencyContacts(student[key])
+          : student[key],
+      ),
     );
-  else if (a === "csvv")
-    dataBox(
-      "Consultations (CSV)",
-      ["Student ID,Student,Date,Concern,Temperature,Treatment,Notes"]
-        .concat(
-          DB.visits.map((v) => {
-            const s = stu(v.sid) || {};
-            return [
-              s.studentId,
-              s.lastName ? fullName(s) : "",
-              v.date,
-              v.concern,
-              v.temp,
-              v.treatment,
-              v.notes,
-            ]
-              .map(csvCell)
-              .join(",");
-          }),
-        )
-        .join("\n"),
+    downloadCsv(
+      "MediSync-student-profiles",
+      headers,
+      rows,
+      "Student profiles CSV",
     );
+  } else if (a === "csvv") {
+    const headers = [
+      "Consultation ID",
+      "Student ID",
+      "Student name",
+      "Date",
+      "Concern",
+      "Temperature (°C)",
+      "Treatment",
+      "Notes",
+    ];
+    const rows = DB.visits.map((visit) => {
+      const student = stu(visit.sid);
+      return [
+        visit.id,
+        student?.studentId,
+        student ? fullName(student) : "",
+        visit.date,
+        visit.concern,
+        visit.temp,
+        visit.treatment,
+        visit.notes,
+      ];
+    });
+    downloadCsv("MediSync-consultations", headers, rows, "Consultations CSV");
+  }
 });
 document.addEventListener("pointerdown", (e) => {
   if (calendarState && !e.target.closest(".date-control, .date-popover")) {
@@ -813,7 +913,14 @@ document.addEventListener("input", (e) => {
   ui[k] = e.target.value;
   $("#res").innerHTML = ui.view === "consultations" ? consList() : listV();
 });
-document.addEventListener("change", (e) => {
+document.addEventListener("change", async (e) => {
+  if (e.target.id === "backupFile") {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) await restoreBackupFile(file);
+    return;
+  }
   if (
     calendarState &&
     e.target.matches("[data-calendar-month], [data-calendar-year]")
