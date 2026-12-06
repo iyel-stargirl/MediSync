@@ -78,13 +78,13 @@ function dashV() {
     .join("")}</div>
 <div class="card"><h2>Common health concerns</h2>${barsH(tally(V.map((v) => v.concern.trim().toLowerCase()).map((x) => x[0].toUpperCase() + x.slice(1))), "No consultations recorded yet.")}</div>
 <div class="card"><h2>Recorded allergies</h2>${barsH(tally(S.flatMap((s) => items(s.allergies))), "No allergies recorded yet.")}</div></div>
-<div class="grid g2"><div class="card"><h2>Recently updated records</h2>${rec.length ? `<table><tbody>${rec.map((s) => `<tr class="row" data-a="open" data-id="${s.id}"><td><b>${esc(fullName(s))}</b></td><td class="muted" style="text-align:right">${new Date(s.updatedAt).toLocaleDateString("en", { month: "short", day: "numeric" })}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No records yet.</div>'}</div>
+<div class="grid g2"><div class="card"><h2>Recently updated records</h2>${rec.length ? `<table><tbody>${rec.map((s) => `<tr class="row" data-a="open" data-id="${s.id}"><td><span class="student-name">${esc(fullName(s))}</span></td><td class="muted" style="text-align:right">${new Date(s.updatedAt).toLocaleDateString("en", { month: "short", day: "numeric" })}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No records yet.</div>'}</div>
 <div class="card"><h2>Recent consultations</h2>${
     rv.length
       ? `<table><tbody>${rv
           .map((v) => {
             const s = stu(v.sid);
-            return `<tr><td><b>${s ? esc(fullName(s)) : "–"}</b><div class="muted">${esc(v.concern)}</div></td><td class="muted" style="text-align:right">${fmt(v.date)}</td></tr>`;
+            return `<tr><td><span class="student-name">${s ? esc(fullName(s)) : "–"}</span><div class="muted">${esc(v.concern)}</div></td><td class="muted" style="text-align:right">${fmt(v.date)}</td></tr>`;
           })
           .join("")}</tbody></table>`
       : '<div class="empty">No consultations yet.</div>'

@@ -13,6 +13,9 @@ const SUB = {
   settings: "Appearance and data",
 };
 let rcRoot = null;
+let nvAnimation = null;
+let headerIntroPlayed = false;
+let appReady = false;
 const cv = (n) =>
   getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function mountCharts() {
@@ -135,10 +138,12 @@ function moveNv(i) {
   const a = $("#nl a.on"),
     nv = $("#nv");
   if (!a || !nv) return;
+  nvAnimation?.stop();
+  nvAnimation = null;
   const x = a.offsetLeft,
     w = a.offsetWidth;
   if (M && !RM && !i && nv.dataset.r)
-    M.animate(
+    nvAnimation = M.animate(
       nv,
       { x, width: w },
       { type: "spring", stiffness: 420, damping: 38 },
@@ -150,9 +155,17 @@ function moveNv(i) {
   }
 }
 function enter() {
-  if (!M || RM) return;
+  if (!M || RM || !appReady) return;
   try {
     enter0();
+    if (!headerIntroPlayed) {
+      headerIntroPlayed = true;
+      M.animate(
+        "header.tb nav",
+        { opacity: [0, 1], y: [-18, 0] },
+        { duration: 0.85, delay: 0.08, ease: EZ },
+      );
+    }
   } catch (e) {
     document
       .querySelectorAll("#main [style*='opacity']")
@@ -166,7 +179,27 @@ function enter() {
     2200,
   );
 }
+function finishLoading() {
+  const loader = $("#app-loader");
+  if (!loader) {
+    document.body.classList.remove("is-loading");
+    appReady = true;
+    enter();
+    return;
+  }
+  loader.classList.add("is-leaving");
+  setTimeout(
+    () => {
+      loader.remove();
+      document.body.classList.remove("is-loading");
+      appReady = true;
+      enter();
+    },
+    RM ? 0 : 360,
+  );
+}
 function enter0() {
+  const dashboard = ui.view === "dashboard";
   const els = [
     ...document.querySelectorAll(
       "#main .ph,#main .card,#main>.hd,#main>.btn,#main>p",
@@ -175,8 +208,12 @@ function enter0() {
   els.forEach((e) => (e.style.opacity = 0));
   M.animate(
     els,
-    { opacity: 1, y: [14, 0] },
-    { duration: 0.5, delay: M.stagger(0.045), ease: EZ },
+    { opacity: 1, y: [dashboard ? 10 : 14, 0] },
+    {
+      duration: dashboard ? 0.78 : 0.5,
+      delay: M.stagger(dashboard ? 0.055 : 0.045),
+      ease: dashboard ? [0.4, 0, 0.2, 1] : EZ,
+    },
   );
   document.querySelectorAll(".m b").forEach((b) => {
     const n = parseInt(b.textContent, 10);
@@ -408,6 +445,208 @@ function downloadCsv(filename, headers, rows, label) {
     "text/csv;charset=utf-8",
   );
   toast(`${label} downloaded.`);
+}
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [],
+    value = "",
+    quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') {
+        value += '"';
+        i++;
+      } else if (char === '"') quoted = false;
+      else value += char;
+    } else if (char === '"') {
+      if (value) throw new Error("CSV contains an unexpected quote.");
+      quoted = true;
+    } else if (char === ",") {
+      row.push(value);
+      value = "";
+    } else if (char === "\r" || char === "\n") {
+      row.push(value);
+      rows.push(row);
+      row = [];
+      value = "";
+      if (char === "\r" && text[i + 1] === "\n") i++;
+    } else value += char;
+  }
+  if (quoted) throw new Error("CSV contains an unclosed quoted field.");
+  if (value || row.length) {
+    row.push(value);
+    rows.push(row);
+  }
+  return rows.filter((cells) => cells.some((cell) => cell.trim()));
+}
+function parseCsvContacts(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (/^(n\/?a|na)$/i.test(text)) return "N/A";
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed))
+      return JSON.stringify(
+        parsed.map((contact) => ({
+          name: String(contact?.name ?? ""),
+          relationship: String(contact?.relationship ?? ""),
+          age: String(contact?.age ?? ""),
+          phone: String(contact?.phone ?? ""),
+        })),
+      );
+  } catch {}
+  const contacts = text
+    .split(/\s*;\s*/)
+    .filter(Boolean)
+    .map((entry) => {
+      const parts = entry.split(/\s+·\s+/).filter(Boolean);
+      const ageIndex = parts.findIndex((part) => /^\d+\s+yrs?$/i.test(part));
+      const age = ageIndex < 0 ? "" : parts.splice(ageIndex, 1)[0].match(/\d+/)[0];
+      let phone = "";
+      const phoneIndex = parts.findIndex(
+        (part) =>
+          /^[\d\s+()\-]{6,20}$/.test(part) &&
+          part.replace(/\D/g, "").length >= 6,
+      );
+      if (phoneIndex >= 0) phone = parts.splice(phoneIndex, 1)[0];
+      return {
+        name: parts.shift() || "",
+        relationship: parts.join(" · "),
+        age,
+        phone,
+      };
+    });
+  return JSON.stringify(contacts);
+}
+function parseStudentCsv(text) {
+  const rows = parseCsvRows(text.replace(/^\uFEFF/, ""));
+  if (!rows.length) throw new Error("CSV has no header row.");
+  const fieldForHeader = new Map(
+    KEYS.map(([key, label]) => [label.trim().toLowerCase(), key]),
+  );
+  const columnByKey = new Map();
+  rows[0].forEach((header, index) => {
+    const key = fieldForHeader.get(header.trim().toLowerCase());
+    if (!key) return;
+    if (columnByKey.has(key))
+      throw new Error(`CSV has a duplicate "${header}" column.`);
+    columnByKey.set(key, index);
+  });
+  const required = ["lastName", "firstName", "studentId", "dob"];
+  const missing = required.filter((key) => !columnByKey.has(key));
+  if (missing.length)
+    throw new Error(
+      "CSV must include Last name, First name, Student ID, and Date of birth columns.",
+    );
+  return rows.slice(1).map((cells, index) => {
+    if (cells.length > rows[0].length)
+      return { rowNumber: index + 2, invalid: true };
+    const values = {};
+    KEYS.forEach(([key]) => {
+      const raw = cells[columnByKey.get(key)] ?? "";
+      let value = raw.trim();
+      if (/^'(?=[\t\r\n ]*[=+\-@])/.test(value))
+        value = value.slice(1).trim();
+      values[key] = value;
+    });
+    values.emergencyContacts = parseCsvContacts(values.emergencyContacts);
+    return { rowNumber: index + 2, values };
+  });
+}
+async function importStudentCsvFiles(files) {
+  const rows = [];
+  for (const file of files) {
+    let text;
+    try {
+      text = await file.text();
+    } catch (error) {
+      console.error(`Could not read student CSV "${file.name}".`, error);
+      toast(`Could not read ${file.name}. No profiles were imported.`);
+      return;
+    }
+    try {
+      rows.push(...parseStudentCsv(text));
+    } catch (error) {
+      toast(`Could not import ${file.name}: ${error.message}`);
+      return;
+    }
+  }
+  if (!rows.length) {
+    toast("The selected CSV files contain no student rows.");
+    return;
+  }
+  const seenIds = new Set(
+    DB.students.map((student) =>
+      String(student.studentId ?? "")
+        .trim()
+        .toLowerCase(),
+    ),
+  );
+  const students = [];
+  let duplicates = 0,
+    invalid = 0;
+  rows.forEach(({ values, invalid: malformed }) => {
+    if (malformed || !values) {
+      invalid++;
+      return;
+    }
+    const studentId = values.studentId.trim();
+    if (!studentId) {
+      invalid++;
+      return;
+    }
+    const key = studentId.toLowerCase();
+    if (seenIds.has(key)) {
+      duplicates++;
+      return;
+    }
+    values.studentId = studentId;
+    const [year, month, day] = values.dob.split("-").map(Number);
+    const dob = new Date(year, month - 1, day);
+    const validDob =
+      /^\d{4}-\d{2}-\d{2}$/.test(values.dob) &&
+      Number.isFinite(dob.getTime()) &&
+      dob.getFullYear() === year &&
+      dob.getMonth() === month - 1 &&
+      dob.getDate() === day;
+    const errors = validate(values);
+    if (!validDob || Object.keys(errors).length) {
+      invalid++;
+      return;
+    }
+    seenIds.add(key);
+    const timestamp = Date.now();
+    students.push({
+      id: uid(),
+      createdAt: timestamp,
+      ...values,
+      updatedAt: timestamp,
+    });
+  });
+  if (!students.length) {
+    toast(
+      `No new profiles imported. Skipped ${duplicates} duplicate and ${invalid} invalid rows.`,
+    );
+    return;
+  }
+  ask(
+    `Import ${students.length} new student profiles? ${duplicates} duplicate rows and ${invalid} invalid rows will be skipped. Existing profiles will not be changed.`,
+    "Import profiles",
+    () => {
+      const previous = DB;
+      DB = { ...DB, students: [...DB.students, ...students] };
+      if (!save()) {
+        DB = previous;
+        return;
+      }
+      toast(
+        `Imported ${students.length} student profiles. Skipped ${duplicates} duplicate and ${invalid} invalid rows.`,
+      );
+      close();
+      render();
+    },
+  );
 }
 function formatEmergencyContacts(value) {
   if (value === "N/A") return value;
@@ -765,6 +1004,14 @@ document.addEventListener("click", (e) => {
     cb = null;
     f && f();
   } else if (a === "backup") downloadBackup();
+  else if (a === "import-csv") {
+    const input = $("#studentCsvFiles");
+    if (!input) {
+      toast("The student CSV importer is unavailable.");
+      return;
+    }
+    input.click();
+  }
   else if (a === "restore") {
     const input = $("#backupFile");
     if (!input) {
@@ -914,6 +1161,13 @@ document.addEventListener("input", (e) => {
   $("#res").innerHTML = ui.view === "consultations" ? consList() : listV();
 });
 document.addEventListener("change", async (e) => {
+  if (e.target.id === "studentCsvFiles") {
+    const input = e.target;
+    const files = [...(input.files || [])];
+    input.value = "";
+    if (files.length) await importStudentCsvFiles(files);
+    return;
+  }
   if (e.target.id === "backupFile") {
     const input = e.target;
     const file = input.files?.[0];
@@ -1022,17 +1276,13 @@ function tick() {
 }
 tick();
 setInterval(tick, 30000);
-let oc = 0;
-setInterval(() => (oc = 0), 1000);
 const obs = new MutationObserver(() => {
-  if (++oc > 60) {
-    obs.disconnect();
-    return;
-  }
   if (!window.lucide || !document.querySelector("i[data-lucide]")) return;
   try {
     lucide.createIcons({ attrs: { "stroke-width": 1.8 } });
-  } catch (e) {}
+  } catch (error) {
+    console.error("Failed to render Lucide icons.", error);
+  }
   obs.takeRecords();
 });
 obs.observe(document.body, { childList: true, subtree: true });
@@ -1041,3 +1291,4 @@ document.fonts && document.fonts.ready.then(() => moveNv(1));
 themeIcon();
 $("#logo").innerHTML = ic("heart");
 route();
+setTimeout(finishLoading, RM ? 420 : 2750);

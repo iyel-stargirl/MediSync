@@ -142,6 +142,152 @@ body::before {
   width: 15px;
   height: 15px;
 }
+.app-loader {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  background:
+    radial-gradient(700px 360px at 50% 40%, var(--soft), transparent 75%),
+    var(--bg);
+  color: var(--ink);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.32s ease,
+    visibility 0s linear 0.32s;
+}
+body.is-loading > .tb,
+body.is-loading > #main {
+  visibility: hidden;
+}
+.app-loader.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.loader-mark {
+  position: relative;
+  display: grid;
+  width: 152px;
+  height: 152px;
+  place-items: center;
+  border-radius: 50%;
+}
+.loader-mark::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--pri);
+  box-shadow:
+    0 16px 38px -12px var(--pri),
+    0 0 0 10px var(--soft);
+  content: "";
+}
+.loader-mark::after {
+  position: absolute;
+  z-index: 0;
+  inset: -14px;
+  border: 1px solid var(--pri);
+  border-radius: inherit;
+  box-shadow: 0 0 0 7px var(--soft);
+  content: "";
+  opacity: 0;
+}
+.loader-mark svg {
+  position: relative;
+  z-index: 1;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loader-mark::before {
+    opacity: 0;
+    transform: scale(0.08);
+    animation: loader-circle-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1.5s both;
+  }
+  .loader-mark::after {
+    animation: loader-ripple 0.95s ease-out 2.05s both;
+  }
+  .loader-mark svg {
+    color: var(--pri);
+    animation:
+      loader-heart-color 0.42s ease 1.5s both,
+      loader-heartbeat 0.55s ease-in-out 2.25s both;
+  }
+  .loader-mark path {
+    stroke-dasharray: 110;
+    stroke-dashoffset: 110;
+    animation: loader-heart-draw 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .loader-mark .heart-pulse {
+    animation-delay: 0.04s;
+  }
+  .loader-mark .heart-outline {
+    animation-delay: 0.32s;
+  }
+  @keyframes loader-circle-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.08);
+    }
+    68% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes loader-heart-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes loader-heart-color {
+    from {
+      color: var(--pri);
+    }
+    to {
+      color: #fff;
+    }
+  }
+  @keyframes loader-heartbeat {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    36% {
+      transform: scale(1.09);
+    }
+    64% {
+      transform: scale(0.98);
+    }
+  }
+  @keyframes loader-ripple {
+    from {
+      opacity: 0.32;
+      transform: scale(0.82);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.28);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-mark svg {
+    color: #fff;
+  }
+}
 nav {
   display: flex;
   gap: 2px;
@@ -384,6 +530,10 @@ main {
   padding: 6px 12px;
   font-size: 12.5px;
   color: var(--mut);
+}
+.dash .ch select.ps {
+  width: 128px;
+  padding-right: 36px;
 }
 .hl {
   display: flex;
@@ -1204,6 +1354,9 @@ nav a {
 nav a.on {
   background: transparent;
 }
+nav a.on:focus-visible {
+  outline: none;
+}
 .hl .ar {
   width: 34px;
   height: 34px;
@@ -1269,24 +1422,23 @@ td {
 [hidden] {
   display: none !important;
 }
-.card h2,
-.hd h2 {
-  font-weight: 700;
-}
 .m b,
 .bars b {
-  font-weight: 700;
+  font-weight: 500;
 }
 th {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 12px;
 }
 .btn.p,
 .hl {
-  font-weight: 700;
+  font-weight: 500;
 }
 nav a.on span {
-  font-weight: 700;
+  font-weight: 500;
+}
+.student-name {
+  font-weight: 500;
 }
 .dash,
 .grid {
@@ -1643,6 +1795,10 @@ a:not(.brand):focus-visible {
   margin: 0;
   font-size: 15px;
 }
+.profile-record-grid .card h2,
+.profile-consultation-history h2 {
+  font-weight: 600;
+}
 .bmi-profile-value {
   text-align: right;
 }
@@ -1754,10 +1910,7 @@ a:not(.brand):focus-visible {
   font-size: 13px;
 }
 .emergency-contact-table .contact-actions {
-  text-align: center;
-}
-.emergency-contact-row:hover td {
-  background: var(--soft);
+  text-align: right;
 }
 .remove-contact {
   width: 32px;
