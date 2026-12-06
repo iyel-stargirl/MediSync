@@ -322,6 +322,7 @@ let ui = {
   fcond: "all",
   vq: "",
   vm: "all",
+  reportPages: { allergies: 0, conditions: 0, medications: 0 },
 };
 try {
   const r = localStorage.getItem(KEY);
@@ -398,7 +399,16 @@ const items = (v) =>
       ]
     : [];
 const fullName = (s) =>
-  [s.lastName, [s.firstName, s.middleName].filter(Boolean).join(" "), s.suffix]
+  [
+    normalizeStudentText("lastName", s.lastName),
+    [
+      normalizeStudentText("firstName", s.firstName),
+      normalizeStudentText("middleName", s.middleName),
+    ]
+      .filter(Boolean)
+      .join(" "),
+    normalizeStudentText("suffix", s.suffix),
+  ]
     .filter(Boolean)
     .join(", ");
 const age = (d) => {
@@ -594,3 +604,80 @@ const F = [
   ["Health notes", [["notes", "Observations and notes", "area"]]],
 ];
 const KEYS = F.flatMap((s) => s[1]).filter((field) => field[2] !== "bmi");
+const STUDENT_NAME_FIELDS = new Set([
+  "firstName",
+  "middleName",
+  "lastName",
+  "suffix",
+]);
+const STUDENT_TEXT_FIELDS = new Set(
+  KEYS.filter(([, , type]) =>
+    ["text", "area", "cond", "checks"].includes(type),
+  )
+    .map(([key]) => key)
+    .filter((key) => key !== "studentId" && key !== "suffix"),
+);
+const capitalizeNameWords = (value) => {
+  const text = String(value ?? "").trim();
+  if (/^(ii|iii|iv|v)$/i.test(text)) return text.toUpperCase();
+  return text
+    .toLowerCase()
+    .replace(/(^|[\s'’-])(\p{L})/gu, (_, prefix, letter) =>
+      prefix + letter.toUpperCase(),
+    );
+};
+const capitalizeFirstText = (value) =>
+  String(value ?? "").replace(/^(\s*)(\p{L})/u, (_, prefix, letter) =>
+    prefix + letter.toUpperCase(),
+  );
+function normalizeEmergencyContacts(value) {
+  const text = String(value ?? "").trim();
+  if (!text || text.toUpperCase() === "N/A") return text;
+  let contacts;
+  try {
+    contacts = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!Array.isArray(contacts)) return text;
+  return JSON.stringify(
+    contacts.map((contact) => {
+      if (!contact || typeof contact !== "object" || Array.isArray(contact))
+        return contact;
+      return {
+        ...contact,
+        name: capitalizeNameWords(contact.name),
+        relationship: capitalizeFirstText(contact.relationship),
+      };
+    }),
+  );
+}
+function normalizeStudentText(key, value) {
+  if (typeof value !== "string") return value;
+  if (key === "emergencyContacts") return normalizeEmergencyContacts(value);
+  if (STUDENT_NAME_FIELDS.has(key)) return capitalizeNameWords(value);
+  if (STUDENT_TEXT_FIELDS.has(key)) return capitalizeFirstText(value);
+  if (key === "ecName") return capitalizeNameWords(value);
+  if (key === "ecRelation") return capitalizeFirstText(value);
+  return value;
+}
+function normalizeStudentRecord(record) {
+  const normalized = { ...record };
+  KEYS.forEach(([key]) => {
+    if (typeof normalized[key] === "string")
+      normalized[key] = normalizeStudentText(key, normalized[key]);
+  });
+  ["ecName", "ecRelation"].forEach((key) => {
+    if (typeof normalized[key] === "string")
+      normalized[key] = normalizeStudentText(key, normalized[key]);
+  });
+  return normalized;
+}
+function normalizeVisitRecord(record) {
+  const normalized = { ...record };
+  ["concern", "treatment", "notes"].forEach((key) => {
+    if (typeof normalized[key] === "string")
+      normalized[key] = capitalizeFirstText(normalized[key]);
+  });
+  return normalized;
+}

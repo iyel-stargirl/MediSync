@@ -264,6 +264,7 @@ function render(quiet) {
       : ui.sel
         ? "Student profile"
         : n[1];
+  const headerClass = ui.form ? "ph student-form-header" : "ph";
   const add = `<button class="btn p" data-a="new">${ic("plus")}Add health record</button>`;
   const act =
     ui.form || ui.sel
@@ -277,7 +278,7 @@ function render(quiet) {
             ? add
             : "";
   $("#main").innerHTML =
-    `<div class="ph"><h1>${T}</h1><div class="pa">${act}</div></div>${body}`;
+    `<div class="${headerClass}"><h1>${T}</h1><div class="pa">${act}</div></div>${body}`;
   if (!quiet) enter();
   requestAnimationFrame(() => {
     moveNv();
@@ -379,7 +380,9 @@ function closeStudentOptions() {
   input.setAttribute("aria-expanded", "false");
 }
 function visitModal(vid, sid) {
-  const v = vid ? DB.visits.find((x) => x.id === vid) : { date: today(), sid };
+  const v = normalizeVisitRecord(
+    vid ? DB.visits.find((x) => x.id === vid) : { date: today(), sid },
+  );
   if (!DB.students.length) {
     toast("Add a student record first.");
     return;
@@ -404,12 +407,16 @@ function visitSummaryModal(vid) {
     ["Student ID", student?.studentId || "Not recorded"],
     ["Date", fmt(visit.date)],
     ["Temperature", visit.temp ? `${visit.temp} °C` : "Not recorded"],
-    ["Treatment given", visit.treatment || "Not recorded", true],
-    ["Notes", visit.notes || "Not recorded", true],
+    [
+      "Treatment given",
+      capitalizeFirstText(visit.treatment || "Not recorded"),
+      true,
+    ],
+    ["Notes", capitalizeFirstText(visit.notes || "Not recorded"), true],
   ];
   modal(`<div class="print-document-heading"><span>MediSync</span><strong>Consultation record</strong></div>
     <h2 style="margin-top:0">Consultation summary</h2>
-    <div class="visit-summary-concern"><span>Health concern</span><p>${esc(visit.concern || "Not recorded")}</p></div>
+    <div class="visit-summary-concern"><span>Health concern</span><p>${esc(capitalizeFirstText(visit.concern || "Not recorded"))}</p></div>
     <dl class="visit-summary-grid">${details
       .map(
         ([label, value, wide]) =>
@@ -551,7 +558,10 @@ function parseStudentCsv(text) {
       values[key] = value;
     });
     values.emergencyContacts = parseCsvContacts(values.emergencyContacts);
-    return { rowNumber: index + 2, values };
+    return {
+      rowNumber: index + 2,
+      values: normalizeStudentRecord(values),
+    };
   });
 }
 async function importStudentCsvFiles(files) {
@@ -649,16 +659,17 @@ async function importStudentCsvFiles(files) {
   );
 }
 function formatEmergencyContacts(value) {
-  if (value === "N/A") return value;
-  let contacts = value;
-  if (typeof value === "string") {
+  const normalized = normalizeStudentText("emergencyContacts", value);
+  if (normalized === "N/A") return normalized;
+  let contacts = normalized;
+  if (typeof normalized === "string") {
     try {
-      contacts = JSON.parse(value);
+      contacts = JSON.parse(normalized);
     } catch {
-      return value;
+      return normalized;
     }
   }
-  if (!Array.isArray(contacts)) return value;
+  if (!Array.isArray(contacts)) return normalized;
   return contacts
     .map((contact) =>
       [
@@ -729,7 +740,10 @@ async function restoreBackupFile(file) {
     "Restore backup",
     () => {
       const previous = DB;
-      DB = { students, visits };
+      DB = {
+        students: students.map(normalizeStudentRecord),
+        visits: visits.map(normalizeVisitRecord),
+      };
       if (!save()) {
         DB = previous;
         return;
@@ -951,7 +965,18 @@ document.addEventListener("click", (e) => {
     if (e.target === t) close();
     return;
   }
-  if (a === "mclose2") {
+  if (a === "report-page") {
+    const category = t.dataset.category;
+    const page = Number(t.dataset.page);
+    if (
+      !Object.prototype.hasOwnProperty.call(ui.reportPages, category) ||
+      !Number.isInteger(page) ||
+      page < 0
+    )
+      return;
+    ui.reportPages[category] = page;
+    render();
+  } else if (a === "mclose2") {
     close();
     return;
   }
@@ -1068,7 +1093,7 @@ document.addEventListener("click", (e) => {
       KEYS.map(([key]) =>
         key === "emergencyContacts"
           ? formatEmergencyContacts(student[key])
-          : student[key],
+          : normalizeStudentText(key, student[key]),
       ),
     );
     downloadCsv(
@@ -1095,10 +1120,10 @@ document.addEventListener("click", (e) => {
         student?.studentId,
         student ? fullName(student) : "",
         visit.date,
-        visit.concern,
+        capitalizeFirstText(visit.concern),
         visit.temp,
-        visit.treatment,
-        visit.notes,
+        capitalizeFirstText(visit.treatment),
+        capitalizeFirstText(visit.notes),
       ];
     });
     downloadCsv("MediSync-consultations", headers, rows, "Consultations CSV");
@@ -1109,6 +1134,32 @@ document.addEventListener("pointerdown", (e) => {
     closeDatePicker();
   }
   if (!e.target.closest(".student-picker")) closeStudentOptions();
+});
+document.addEventListener("focusout", (e) => {
+  const field = e.target;
+  if (
+    !(field instanceof HTMLInputElement) &&
+    !(field instanceof HTMLTextAreaElement)
+  )
+    return;
+  if (field.closest("#sform")) {
+    if (field.matches(".contact-name"))
+      field.value = capitalizeNameWords(field.value);
+    else if (field.matches(".contact-relationship"))
+      field.value = capitalizeFirstText(field.value);
+    else if (field.matches("#c_oth, .other-review-text"))
+      field.value = capitalizeFirstText(field.value);
+    else if (field.name)
+      field.value = normalizeStudentText(field.name, field.value);
+    if (field.matches(".contact-name, .contact-relationship")) syncContacts();
+    if (field.matches("#c_oth, .other-review-text")) syncCond();
+    return;
+  }
+  if (
+    field.closest("#vform") &&
+    ["concern", "treatment", "notes"].includes(field.name)
+  )
+    field.value = capitalizeFirstText(field.value);
 });
 document.addEventListener("focusin", (e) => {
   const search = e.target.closest("[data-student-search]");
@@ -1242,7 +1293,7 @@ document.addEventListener("submit", (e) => {
   if (f.id === "vform") {
     const d = Object.fromEntries(new FormData(f));
     ["concern", "treatment", "notes"].forEach(
-      (k) => (d[k] = (d[k] || "").trim()),
+      (k) => (d[k] = capitalizeFirstText((d[k] || "").trim())),
     );
     const er = !d.sid
       ? "Select a student."

@@ -53,7 +53,7 @@ function dashV() {
         ? Math.round((n / S.length) * 100) + "% of records"
         : "No records yet";
   const m = (l, n, t) =>
-    `<div class="m"><span>${l}</span><b>${n}</b><small>${t}</small></div>`;
+      `<div class="stat-item"><span class="stat-label">${l}</span><b class="stat-value">${n}</b><small class="stat-note">${t}</small></div>`;
   const noec = S.filter((s) => !hasEmergencyContact(s)),
     rec = S.slice()
       .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -66,7 +66,7 @@ function dashV() {
     : noec.length
       ? `<button class="hl" data-a="attn"><span>Missing emergency contact: ${noec.length}</span><span class="ar">${ic("arr")}</span></button>`
       : `<p class="muted" style="margin:0 0 12px">All records have an emergency contact.</p>`;
-  return `<div class="dash"><div class="card stats">${m("Health records", S.length, nm + " added this month")}${m("Consultations", V.length, vm + " this month")}${m("With allergies", al, pc(al))}${m("With conditions", co, pc(co))}</div>
+  return `<div class="dash"><section class="card stats-panel" role="group" aria-label="Key metrics"><div class="stats-grid">${m("Health records", S.length, nm + " added this month")}${m("Consultations", V.length, vm + " this month")}${m("With allergies", al, pc(al))}${m("With conditions", co, pc(co))}</div></section>
 <div class="grid g2"><div class="card"><div class="ch"><h2>Consultations</h2><select data-q="range" class="ps" aria-label="Period">${[3, 6, 12].map((n) => `<option value="${n}" ${ui.range == n ? "selected" : ""}>Last ${n} months</option>`).join("")}</select></div>${DB.visits.length ? '<div id="rc" style="height:190px"></div>' : monthChart()}</div>
 <div class="card"><h2>Recorded conditions</h2>${barsH(tally(S.flatMap((s) => items(s.conditions))), "No conditions recorded yet.")}</div></div>
 <div class="grid g3"><div class="card"><h2>Needs attention</h2>${hl}${noec
@@ -84,7 +84,7 @@ function dashV() {
       ? `<table><tbody>${rv
           .map((v) => {
             const s = stu(v.sid);
-            return `<tr><td><span class="student-name">${s ? esc(fullName(s)) : "–"}</span><div class="muted">${esc(v.concern)}</div></td><td class="muted" style="text-align:right">${fmt(v.date)}</td></tr>`;
+            return `<tr><td><span class="student-name">${s ? esc(fullName(s)) : "–"}</span><div class="muted">${esc(capitalizeFirstText(v.concern))}</div></td><td class="muted" style="text-align:right">${fmt(v.date)}</td></tr>`;
           })
           .join("")}</tbody></table>`
       : '<div class="empty">No consultations yet.</div>'

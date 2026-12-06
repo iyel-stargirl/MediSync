@@ -80,10 +80,11 @@ function contactsH(val, error = "") {
 function fieldH(f, val, err) {
   const [k, l, t, r, o] = f;
   const id = "f_" + k,
-    v = esc(val ?? "");
-  if (t === "cond") return condH(l, val, v);
-  if (t === "checks") return checkGroupH(k, val, o);
-  if (t === "contacts") return contactsH(val, err);
+    normalizedVal = normalizeStudentText(k, val),
+    v = esc(normalizedVal ?? "");
+  if (t === "cond") return condH(l, normalizedVal, v);
+  if (t === "checks") return checkGroupH(k, normalizedVal, o);
+  if (t === "contacts") return contactsH(normalizedVal, err);
   if (t === "bmi")
     return `<div class="full bmi-tracker"><div class="bmi-tracker-heading"><label>BMI</label></div><div class="bmi-value" id="bmiValue">Not calculated</div></div>`;
   const labelId = t === "date" ? `${id}_display` : id;
@@ -147,14 +148,15 @@ function formV(errs = {}, vals) {
       },
     ]);
   }
-  return `<p class="muted" style="margin:-8px 0 18px">${rec ? esc(fullName(rec)) + " · " : ""}Fields marked * are required.</p>
-<form id="sform" novalidate>${F.map(([t, fs]) => `<div class="card" style="margin-bottom:16px"><h2>${t}</h2><div class="fg">${fs.map((f) => fieldH(f, v[f[0]], errs[f[0]])).join("")}</div></div>`).join("")}
+  return `<p class="muted student-form-intro">${rec ? esc(fullName(rec)) + " · " : ""}Fields marked * are required.</p>
+<form id="sform" novalidate>${F.map(([t, fs]) => `<div class="card student-form-section"><h2>${t}</h2><div class="fg">${fs.map((f) => fieldH(f, v[f[0]], errs[f[0]])).join("")}</div></div>`).join("")}
 <div class="qa"><button class="btn p" type="submit">${rec ? "Save changes" : "Save record"}</button><button class="btn" type="button" data-a="cancel">Cancel</button></div></form>`;
 }
 
 function submitForm(fd) {
   const v = {};
   KEYS.forEach((f) => (v[f[0]] = String(fd.get(f[0]) ?? "").trim()));
+  Object.assign(v, normalizeStudentRecord(v));
   const id = ui.form.id,
     e = validate(v, id);
   if (Object.keys(e).length) {
@@ -227,7 +229,7 @@ function listV() {
   return `<div class="tw"><table><thead><tr><th>Student</th><th>ID</th><th>Grade</th><th>Health flags</th><th>Last visit</th></tr></thead><tbody>${L.map(
     (s) => {
       const lv = lastVisit(s.id);
-      return `<tr class="row" data-a="open" data-id="${s.id}" tabindex="0"><td><b>${esc(fullName(s))}</b><div class="muted">${age(s.dob)} yrs</div></td><td>${esc(s.studentId)}</td><td>${esc(s.grade) || "–"}</td><td>${flags(s) || '<span class="muted">None recorded</span>'}</td><td>${lv ? fmt(lv.date) : "–"}</td></tr>`;
+      return `<tr class="row" data-a="open" data-id="${s.id}" tabindex="0"><td><b>${esc(fullName(s))}</b><div class="muted">${age(s.dob)} yrs</div></td><td>${esc(s.studentId)}</td><td>${esc(normalizeStudentText("grade", s.grade)) || "–"}</td><td>${flags(s) || '<span class="muted">None recorded</span>'}</td><td>${lv ? fmt(lv.date) : "–"}</td></tr>`;
     },
   ).join(
     "",
@@ -269,13 +271,14 @@ function profileV() {
         const f = KEYS.find((x) => x[0] === k);
         const recorded = String(s[k] ?? "").trim() !== "";
         const emptyClass = recorded ? "" : ' class="print-empty"';
-        return `<dt${emptyClass}>${f[1]}</dt><dd${emptyClass}>${esc(s[k]) || '<span class="muted">Not recorded</span>'}</dd>`;
+        return `<dt${emptyClass}>${f[1]}</dt><dd${emptyClass}>${esc(normalizeStudentText(k, s[k])) || '<span class="muted">Not recorded</span>'}</dd>`;
       })
       .join("")}</dl></div>`;
   const vs = DB.visits
     .filter((v) => v.sid === s.id)
     .sort((a, b) => b.date.localeCompare(a.date));
-  const savedContacts =
+  const savedContacts = normalizeStudentText(
+    "emergencyContacts",
     s.emergencyContacts ||
     (s.ecName || s.ecRelation || s.ecPhone
       ? JSON.stringify([
@@ -286,7 +289,8 @@ function profileV() {
             phone: s.ecPhone || "",
           },
         ])
-      : "");
+      : ""),
+  );
   let bmiMarkup = '<span class="muted">Not calculated</span>';
   if (Number(s.height) > 0 && Number(s.weight) > 0) {
     const bmi = Number(s.weight) / (Number(s.height) / 100) ** 2;
@@ -306,7 +310,7 @@ function profileV() {
     bmiMarkup = `<strong>${bmi.toFixed(1)}</strong> <span class="muted">${status}</span>`;
   }
   let emergencyMarkup = '<span class="muted">Not recorded</span>';
-  if (s.emergencyContacts === "N/A") {
+  if (savedContacts === "N/A") {
     emergencyMarkup = '<span class="chip">N/A</span>';
   } else if (savedContacts) {
     try {
@@ -316,7 +320,7 @@ function profileV() {
           .filter((contact) => contact.name || contact.phone)
           .map(
             (contact) =>
-              `<div class="profile-contact"><b>${esc(contact.name || "Unnamed contact")}</b><div class="muted">${esc([contact.relationship, contact.age ? `${contact.age} yrs` : "", contact.phone].filter(Boolean).join(" · "))}</div></div>`,
+              `<div class="profile-contact"><b>${esc(capitalizeNameWords(contact.name || "Unnamed contact"))}</b><div class="muted">${esc([normalizeStudentText("ecRelation", contact.relationship), contact.age ? `${contact.age} yrs` : "", contact.phone].filter(Boolean).join(" · "))}</div></div>`,
           )
           .join("");
       }
@@ -324,7 +328,7 @@ function profileV() {
   }
   return `<div class="print-document-heading"><span>MediSync</span><strong>Student health record</strong></div>
 <button class="btn s" data-a="back" style="margin-bottom:14px">${ic("back")}All records</button>
-<div class="hd profile-header"><div><h2>${esc(fullName(s))}</h2><span class="muted">ID ${esc(s.studentId)} · ${age(s.dob)} yrs · ${esc(s.grade) || "No grade set"}</span></div>
+<div class="hd profile-header"><div><h2>${esc(fullName(s))}</h2><span class="muted">ID ${esc(s.studentId)} · ${age(s.dob)} yrs · ${esc(normalizeStudentText("grade", s.grade)) || "No grade set"}</span></div>
 <div class="a profile-actions"><button class="btn" data-a="print-profile" aria-label="Print student profile">${ic("printer")}Print</button><button class="btn" data-a="visit" data-sid="${s.id}">${ic("act")}Add consultation</button><button class="btn" data-a="edit" data-id="${s.id}">${ic("edit")}Edit</button><button class="btn d" data-a="del" data-id="${s.id}">${ic("trash")}Delete</button></div></div>
 <div class="grid g2 profile-record-grid" style="margin-bottom:16px"><div class="grid">${sec("Student identification", ["lastName", "firstName", "middleName", "studentId", "suffix", "dob", "sex", "grade"], "profile-identification")}${sec("Medical information", ["conditions", "allergies", "medications"])}${sec("Past and family history", ["pastMedicalHistory", "familyMedicalHistory"])}${sec("Personal and social history", ["personalSocialHistory"])}${sec("Review of systems", ["reviewSystems", "physicalReview"])}</div>
 <div class="grid" style="align-content:start">${sec("Health profile", ["bloodType", "height", "weight"])}<div class="card bmi-profile-card ${Number(s.height) > 0 && Number(s.weight) > 0 ? "" : "print-empty"}"><div class="bmi-profile-heading"><h2>BMI</h2></div><div class="bmi-profile-value">${bmiMarkup}</div></div>${sec("OB-Gyne history", ["menarche", "menstrualInterval", "menstrualDuration", "menstrualSymptoms"])}${sec("Immunizations and nutrition", ["immunizations", "nutrition"])}<div class="card ${emergencyMarkup && !emergencyMarkup.includes("Not recorded") ? "" : "print-empty"}"><h2>Emergency contacts</h2>${emergencyMarkup}</div>${sec("Health notes", ["notes"], "profile-notes")}</div></div>
@@ -337,10 +341,11 @@ function visTable(vs, showName) {
     <tbody>${vs
       .map((v) => {
         const s = stu(v.sid);
+        const visit = normalizeVisitRecord(v);
         const studentCell = showName
           ? `<td>${s ? `<a href="#students" data-a="open" data-id="${s.id}">${esc(fullName(s))}</a>` : "–"}</td>`
           : "";
-        return `<tr><td>${fmt(v.date)}</td>${studentCell}<td>${esc(v.concern)}</td><td>${v.temp ? esc(v.temp) + " °C" : "–"}</td><td>${esc([v.treatment, v.notes].filter(Boolean).join(" — ")) || "–"}</td><td><div class="consultation-actions"><button class="btn s" data-a="viewv" data-vid="${v.id}" aria-label="View consultation summary">${ic("eye")}</button><button class="btn s" data-a="visit" data-vid="${v.id}" aria-label="Edit consultation">${ic("edit")}</button><button class="btn s d" data-a="delv" data-vid="${v.id}" aria-label="Delete consultation">${ic("trash")}</button></div></td></tr>`;
+        return `<tr><td>${fmt(v.date)}</td>${studentCell}<td>${esc(visit.concern)}</td><td>${v.temp ? esc(v.temp) + " °C" : "–"}</td><td>${esc([visit.treatment, visit.notes].filter(Boolean).join(" — ")) || "–"}</td><td><div class="consultation-actions"><button class="btn s" data-a="viewv" data-vid="${v.id}" aria-label="View consultation summary">${ic("eye")}</button><button class="btn s" data-a="visit" data-vid="${v.id}" aria-label="Edit consultation">${ic("edit")}</button><button class="btn s d" data-a="delv" data-vid="${v.id}" aria-label="Delete consultation">${ic("trash")}</button></div></td></tr>`;
       })
       .join("")}</tbody>
   </table></div>`;
