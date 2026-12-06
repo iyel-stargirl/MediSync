@@ -1,0 +1,936 @@
+const NAV = [
+  ["dashboard", "Dashboard", "home"],
+  ["students", "Student records", "users"],
+  ["consultations", "Consultations", "act"],
+  ["reports", "Reports", "file"],
+  ["settings", "Settings", "set"],
+];
+const SUB = {
+  dashboard: "Overview of student health records",
+  students: "Search, view and manage health profiles",
+  consultations: "All health visits",
+  reports: "Summaries of recorded health information",
+  settings: "Appearance and data",
+};
+let rcRoot = null;
+const cv = (n) =>
+  getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function mountCharts() {
+  const el = $("#rc");
+  if (!el) return;
+  const fb = () => {
+    try {
+      rcRoot && rcRoot.unmount();
+    } catch (e) {}
+    rcRoot = null;
+    if (el.isConnected) el.innerHTML = monthChart();
+  };
+  if (!(window.React && window.ReactDOM && window.Recharts)) return fb();
+  try {
+    const n = ui.range,
+      now = new Date(),
+      data = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1),
+        k = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      data.push({
+        l: d.toLocaleString("en", { month: "short" }),
+        n: DB.visits.filter((v) => v.date.startsWith(k)).length,
+      });
+    }
+    const h = React.createElement,
+      R = Recharts,
+      pri = cv("--pri"),
+      mut = cv("--mut"),
+      ink = cv("--ink"),
+      tk = { fontSize: 12, fill: mut };
+    rcRoot = ReactDOM.createRoot(el);
+    roots.push(rcRoot);
+    rcRoot.render(
+      h(
+        R.ResponsiveContainer,
+        { width: "100%", height: 190 },
+        h(
+          R.BarChart,
+          { data, margin: { top: 20, right: 6, left: -26, bottom: 0 } },
+          h(
+            "defs",
+            null,
+            h(
+              "pattern",
+              {
+                id: "hz",
+                width: 7,
+                height: 7,
+                patternUnits: "userSpaceOnUse",
+                patternTransform: "rotate(45)",
+              },
+              h("rect", { width: 7, height: 7, fill: cv("--hz") }),
+              h("rect", { width: 2, height: 7, fill: pri, opacity: 0.5 }),
+            ),
+          ),
+          h(R.CartesianGrid, {
+            vertical: false,
+            strokeDasharray: "3 5",
+            stroke: cv("--line"),
+          }),
+          h(R.XAxis, {
+            dataKey: "l",
+            axisLine: false,
+            tickLine: false,
+            tick: tk,
+          }),
+          h(R.YAxis, {
+            allowDecimals: false,
+            axisLine: false,
+            tickLine: false,
+            tick: tk,
+            width: 40,
+          }),
+          h(R.Tooltip, {
+            cursor: { fill: "transparent" },
+            formatter: (v) => [v, "Consultations"],
+            labelStyle: { color: ink },
+            contentStyle: {
+              background: cv("--solid"),
+              border: "1px solid " + cv("--line"),
+              borderRadius: 12,
+              fontSize: 12,
+              color: ink,
+              boxShadow: "none",
+            },
+          }),
+          h(
+            R.Bar,
+            {
+              dataKey: "n",
+              radius: [9, 9, 9, 9],
+              maxBarSize: 44,
+              animationDuration: 700,
+            },
+            h(R.LabelList, {
+              dataKey: "n",
+              position: "top",
+              fontSize: 12,
+              fill: ink,
+            }),
+            data.map((d, i) =>
+              h(R.Cell, {
+                key: i,
+                fill: i === data.length - 1 ? pri : "url(#hz)",
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+    setTimeout(() => {
+      if (el.isConnected && !el.querySelector("svg")) fb();
+    }, 800);
+  } catch (e) {
+    fb();
+  }
+}
+function moveNv(i) {
+  const a = $("#nl a.on"),
+    nv = $("#nv");
+  if (!a || !nv) return;
+  const x = a.offsetLeft,
+    w = a.offsetWidth;
+  if (M && !RM && !i && nv.dataset.r)
+    M.animate(
+      nv,
+      { x, width: w },
+      { type: "spring", stiffness: 420, damping: 38 },
+    );
+  else {
+    nv.style.transform = `translateX(${x}px)`;
+    nv.style.width = w + "px";
+    nv.dataset.r = 1;
+  }
+}
+function enter() {
+  if (!M || RM) return;
+  try {
+    enter0();
+  } catch (e) {
+    document
+      .querySelectorAll("#main [style*='opacity']")
+      .forEach((x) => (x.style.opacity = ""));
+  }
+  setTimeout(
+    () =>
+      document
+        .querySelectorAll("#main [style*='opacity: 0']")
+        .forEach((x) => (x.style.opacity = "")),
+    2200,
+  );
+}
+function enter0() {
+  const els = [
+    ...document.querySelectorAll(
+      "#main .ph,#main .card,#main>.hd,#main>.btn,#main>p",
+    ),
+  ];
+  els.forEach((e) => (e.style.opacity = 0));
+  M.animate(
+    els,
+    { opacity: 1, y: [14, 0] },
+    { duration: 0.5, delay: M.stagger(0.045), ease: EZ },
+  );
+  document.querySelectorAll(".m b").forEach((b) => {
+    const n = parseInt(b.textContent, 10);
+    if (n > 0)
+      M.animate(0, n, {
+        duration: 0.9,
+        ease: "easeOut",
+        onUpdate: (v) => (b.textContent = Math.round(v)),
+      });
+  });
+  document.querySelectorAll(".bars .t i").forEach((e, k) => {
+    const w = e.style.width;
+    M.animate(
+      e,
+      { width: ["0%", w] },
+      { duration: 0.7, delay: 0.25 + k * 0.05, ease: EZ },
+    );
+  });
+}
+function render(quiet) {
+  roots.forEach((r) => {
+    try {
+      r.unmount();
+    } catch (e) {}
+  });
+  roots = [];
+  rcRoot = null;
+  $("#nl").innerHTML = NAV.map(
+    ([k, l, i]) =>
+      `<a href="#${k}" title="${l}" aria-label="${l}" class="${ui.view === k ? "on" : ""}" ${ui.view === k ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span></a>`,
+  ).join("");
+  const body = ui.form
+    ? formV()
+    : ui.sel
+      ? profileV()
+      : {
+          dashboard: dashV,
+          students: studV,
+          consultations: consV,
+          reports: repV,
+          settings: setV,
+        }[ui.view]();
+  const n = NAV.find((x) => x[0] === ui.view),
+    T = ui.form
+      ? ui.form.id
+        ? "Edit record"
+        : "New record"
+      : ui.sel
+        ? "Student profile"
+        : n[1];
+  const add = `<button class="btn p" data-a="new">${ic("plus")}Add health record</button>`;
+  const act =
+    ui.form || ui.sel
+      ? ""
+      : ui.view === "dashboard"
+        ? `<button class="btn" data-a="go" data-v="students" data-focus="1">${ic("search")}Search a student</button><button class="btn" data-a="go" data-v="consultations">${ic("act")}Recent consultations</button>` +
+          add
+        : ui.view === "consultations"
+          ? `<button class="btn p" data-a="visit">${ic("plus")}Add consultation</button>`
+          : ui.view === "students"
+            ? add
+            : "";
+  $("#main").innerHTML =
+    `<div class="ph"><h1>${T}</h1><div class="pa">${act}</div></div>${body}`;
+  if (!quiet) enter();
+  requestAnimationFrame(() => {
+    moveNv();
+    mountCharts();
+    syncCond();
+    syncContacts();
+    syncBmi();
+  });
+}
+
+function modal(h) {
+  $("#modal").innerHTML =
+    `<div class="mo" data-a="mclose"><div class="md" data-lenis-prevent role="dialog" aria-modal="true">${h}</div></div>`;
+  LN && LN.stop();
+  if (M && !RM) {
+    M.animate(".mo", { opacity: [0, 1] }, { duration: 0.2 });
+    M.animate(
+      ".md",
+      { opacity: [0, 1], y: [20, 0], scale: [0.97, 1] },
+      { type: "spring", stiffness: 380, damping: 32 },
+    );
+  }
+}
+function close() {
+  const mo = $(".mo"),
+    done = () => {
+      $("#modal").innerHTML = "";
+      LN && LN.start();
+    };
+  if (!mo) return;
+  if (M && !RM) {
+    M.animate(mo, { opacity: 0 }, { duration: 0.15 });
+    setTimeout(done, 150);
+  } else done();
+}
+function printDocument(target) {
+  const reset = () => {
+    delete document.body.dataset.printTarget;
+    window.removeEventListener("afterprint", reset);
+  };
+  document.body.dataset.printTarget = target;
+  window.addEventListener("afterprint", reset, { once: true });
+  requestAnimationFrame(() => window.print());
+}
+let cb = null;
+function ask(msg, label, fn) {
+  cb = fn;
+  modal(
+    `<h2 style="margin-top:0">${msg}</h2><div class="qa" style="margin-top:16px"><button class="btn d" data-a="yes">${label}</button><button class="btn" data-a="mclose2">Cancel</button></div>`,
+  );
+}
+function dataBox(t, txt, restore) {
+  modal(
+    `<h2 style="margin-top:0">${t}</h2><textarea id="box" style="min-height:200px;font:12px monospace" ${restore ? 'placeholder="Paste backup here"' : "readonly"}>${esc(txt || "")}</textarea><div class="qa" style="margin-top:14px">${restore ? '<button class="btn p" data-a="doRestore">Restore</button>' : '<button class="btn p" data-a="copy">Copy to clipboard</button>'}<button class="btn" data-a="mclose2">Close</button></div>${restore ? '<div class="note">Restoring replaces all current records.</div>' : ""}`,
+  );
+}
+function studentLabel(student) {
+  return `${fullName(student)} (${student.studentId})`;
+}
+function studentOptionsMarkup(query = "", selectedId = "") {
+  const search = query.trim().toLowerCase();
+  const matches = DB.students
+    .slice()
+    .sort((a, b) => fullName(a).localeCompare(fullName(b)))
+    .filter((student) =>
+      `${fullName(student)} ${student.studentId}`
+        .toLowerCase()
+        .includes(search),
+    );
+  if (!matches.length)
+    return '<div class="student-options-empty">No students match that search.</div>';
+  return matches
+    .map((student) => {
+      const initials =
+        `${student.firstName?.[0] || ""}${student.lastName?.[0] || ""}`
+          .toUpperCase()
+          .slice(0, 2);
+      return `<button class="student-option" type="button" role="option" data-a="chooseStudent" data-student-option data-sid="${esc(student.id)}" aria-selected="${student.id === selectedId}">
+        <span class="student-option-avatar" aria-hidden="true">${esc(initials || "S")}</span>
+        <span class="student-option-details"><span class="student-option-name">${esc(fullName(student))}</span><small>Student ID ${esc(student.studentId)}</small></span>
+      </button>`;
+    })
+    .join("");
+}
+function renderStudentOptions(query = "") {
+  const list = $("#v_student_options");
+  if (list)
+    list.innerHTML = studentOptionsMarkup(query, $("#v_s")?.value || "");
+}
+function openStudentOptions(input) {
+  const selected = stu($("#v_s")?.value);
+  renderStudentOptions(
+    selected && input.value === studentLabel(selected) ? "" : input.value,
+  );
+  $("#v_student_options").hidden = false;
+  input.setAttribute("aria-expanded", "true");
+  input.select();
+}
+function closeStudentOptions() {
+  const input = $("#v_student_search");
+  const list = $("#v_student_options");
+  if (!input || !list) return;
+  list.hidden = true;
+  input.setAttribute("aria-expanded", "false");
+}
+function visitModal(vid, sid) {
+  const v = vid ? DB.visits.find((x) => x.id === vid) : { date: today(), sid };
+  if (!DB.students.length) {
+    toast("Add a student record first.");
+    return;
+  }
+  const selectedStudent = DB.students.find((student) => student.id === v.sid);
+  modal(`<h2 style="margin-top:0">${vid ? "Edit consultation" : "Add consultation"}</h2><form id="vform" novalidate data-vid="${vid || ""}" class="grid" style="gap:12px">
+<div class="student-picker"><label for="v_student_search">Student <em>*</em></label><div class="student-search-wrap">${ic("search")}<input id="v_student_search" type="text" role="combobox" aria-autocomplete="list" aria-controls="v_student_options" aria-expanded="false" autocomplete="off" placeholder="Search by name or student ID" value="${esc(selectedStudent ? studentLabel(selectedStudent) : "")}" data-student-search></div><input id="v_s" name="sid" type="hidden" value="${esc(selectedStudent?.id || "")}"><div class="student-options" id="v_student_options" role="listbox" hidden>${studentOptionsMarkup("", selectedStudent?.id || "")}</div></div>
+<div class="fg" style="grid-template-columns:1fr 1fr"><div><label for="v_d_display">Date <em>*</em></label><div class="date-control"><input id="v_d_display" class="date-display" type="text" value="${esc(fmt(v.date))}" placeholder="Choose date" readonly aria-haspopup="dialog" aria-expanded="false" data-open-date="v_d" aria-label="Consultation date"><input id="v_d" name="date" type="hidden" value="${v.date || ""}" data-date-max="${today()}"><button class="date-picker-button" type="button" data-open-date="v_d" aria-label="Choose consultation date">${ic("calendar")}</button></div></div><div><label for="v_t">Temperature (°C)</label><input id="v_t" name="temp" type="number" step="0.1" min="30" max="45" value="${esc(v.temp)}"></div></div>
+<div><label for="v_c">Health concern <em>*</em></label><input id="v_c" name="concern" value="${esc(v.concern)}"></div><div><label for="v_tr">Treatment given</label><input id="v_tr" name="treatment" value="${esc(v.treatment)}"></div>
+<div><label for="v_n">Notes</label><textarea id="v_n" name="notes">${esc(v.notes)}</textarea></div><div class="err" id="verr"></div>
+<div class="qa"><button class="btn p" type="submit">${vid ? "Save changes" : "Save consultation"}</button><button class="btn" type="button" data-a="mclose2">Cancel</button></div></form>`);
+}
+function visitSummaryModal(vid) {
+  const visit = DB.visits.find((item) => item.id === vid);
+  if (!visit) {
+    toast("Consultation not found.");
+    return;
+  }
+  const student = stu(visit.sid);
+  const details = [
+    ["Student", student ? fullName(student) : "Student record unavailable"],
+    ["Student ID", student?.studentId || "Not recorded"],
+    ["Date", fmt(visit.date)],
+    ["Temperature", visit.temp ? `${visit.temp} °C` : "Not recorded"],
+    ["Treatment given", visit.treatment || "Not recorded", true],
+    ["Notes", visit.notes || "Not recorded", true],
+  ];
+  modal(`<div class="print-document-heading"><span>MediSync</span><strong>Consultation record</strong></div>
+    <h2 style="margin-top:0">Consultation summary</h2>
+    <div class="visit-summary-concern"><span>Health concern</span><p>${esc(visit.concern || "Not recorded")}</p></div>
+    <dl class="visit-summary-grid">${details
+      .map(
+        ([label, value, wide]) =>
+          `<div class="visit-summary-item ${wide ? "wide" : ""}"><dt>${label}</dt><dd>${esc(value)}</dd></div>`,
+      )
+      .join("")}</dl>
+    <div class="qa visit-summary-actions"><button class="btn" data-a="print-consultation" aria-label="Print consultation">${ic("printer")}Print</button><button class="btn p" data-a="visit" data-vid="${esc(visit.id)}">Edit consultation</button><button class="btn" data-a="mclose2">Close</button></div>`);
+}
+
+const csvCell = (x) => '"' + String(x ?? "").replace(/"/g, '""') + '"';
+let calendarState = null;
+const dateIso = (date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+function positionDatePicker() {
+  const popover = $(".date-popover");
+  if (!popover || !calendarState) return;
+  const rect = calendarState.display.getBoundingClientRect();
+  const width = Math.min(320, innerWidth - 24);
+  const estimatedHeight = 400;
+  popover.style.width = `${width}px`;
+  popover.style.left = `${Math.max(12, Math.min(rect.left, innerWidth - width - 12))}px`;
+  popover.style.top =
+    rect.bottom + estimatedHeight + 8 <= innerHeight
+      ? `${rect.bottom + 8}px`
+      : `${Math.max(12, rect.top - estimatedHeight - 8)}px`;
+}
+
+function renderDatePicker(focusSelector) {
+  if (!calendarState) return;
+  const { input, display, year, month } = calendarState;
+  let popover = $(".date-popover");
+  if (!popover) {
+    popover = document.createElement("div");
+    popover.className = "date-popover";
+    popover.setAttribute("role", "dialog");
+    popover.setAttribute("aria-label", "Choose date");
+    document.body.append(popover);
+  }
+  const selected = input.value;
+  const maxDate = input.dataset.dateMax || "";
+  const todayDate = today();
+  const monthNames = Array.from({ length: 12 }, (_, index) =>
+    new Date(year, index, 1).toLocaleString("en", { month: "long" }),
+  );
+  const firstDay = new Date(year, month, 1).getDay();
+  const calendarStart = new Date(year, month, 1 - firstDay);
+  const nextMonth = dateIso(new Date(year, month + 1, 1)).slice(0, 7);
+  const days = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(
+      calendarStart.getFullYear(),
+      calendarStart.getMonth(),
+      calendarStart.getDate() + index,
+    );
+    const value = dateIso(date);
+    const classes = [
+      "calendar-day",
+      date.getMonth() === month ? "" : "outside-month",
+      value === selected ? "selected-day" : "",
+      value === todayDate ? "today-day" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return `<button type="button" class="${classes}" data-calendar-action="select" data-date-value="${value}" aria-label="Choose ${fmt(value)}" aria-pressed="${value === selected}" ${maxDate && value > maxDate ? "disabled" : ""}>${date.getDate()}</button>`;
+  }).join("");
+  const currentYear = Number(todayDate.slice(0, 4));
+  const startYear = Math.min(1900, year);
+  const years = Array.from(
+    { length: currentYear - startYear + 1 },
+    (_, index) => currentYear - index,
+  );
+  popover.innerHTML = `<div class="calendar-header">
+    <button class="calendar-nav-button" type="button" data-calendar-action="previous" aria-label="Previous month">‹</button>
+    <div class="calendar-selects">
+      <select class="calendar-month" data-calendar-month aria-label="Month">${monthNames.map((name, index) => `<option value="${index}" ${index === month ? "selected" : ""}>${name}</option>`).join("")}</select>
+      <select class="calendar-year" data-calendar-year aria-label="Year">${years.map((value) => `<option value="${value}" ${value === year ? "selected" : ""}>${value}</option>`).join("")}</select>
+    </div>
+    <button class="calendar-nav-button" type="button" data-calendar-action="next" aria-label="Next month" ${maxDate && nextMonth > maxDate.slice(0, 7) ? "disabled" : ""}>›</button>
+  </div>
+  <div class="calendar-weekdays" aria-hidden="true">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => `<span>${day}</span>`).join("")}</div>
+  <div class="calendar-days" role="group" aria-label="${monthNames[month]} ${year}">${days}</div>
+  <div class="calendar-footer"><button type="button" class="calendar-today" data-calendar-action="today">Today</button></div>`;
+  positionDatePicker();
+  const focusTarget = focusSelector
+    ? popover.querySelector(focusSelector)
+    : popover.querySelector(".selected-day:not(:disabled)") ||
+      popover.querySelector(".today-day:not(:disabled)") ||
+      popover.querySelector(".calendar-day:not(:disabled)");
+  focusTarget?.focus();
+}
+
+function openDatePicker(inputId, trigger) {
+  if (calendarState) closeDatePicker();
+  const input = document.getElementById(inputId);
+  const display = document.getElementById(`${inputId}_display`);
+  if (!input || !display) return;
+  const value = input.value;
+  const [selectedYear, selectedMonth] = value
+    ? value.split("-").map(Number)
+    : [new Date().getFullYear(), new Date().getMonth() + 1];
+  calendarState = {
+    input,
+    display,
+    trigger: trigger || display,
+    year: selectedYear,
+    month: selectedMonth - 1,
+  };
+  display.setAttribute("aria-expanded", "true");
+  renderDatePicker();
+}
+
+function closeDatePicker(restoreFocus = false) {
+  if (!calendarState) return;
+  const { display, trigger } = calendarState;
+  $(".date-popover")?.remove();
+  display.setAttribute("aria-expanded", "false");
+  calendarState = null;
+  if (restoreFocus) trigger.focus();
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-a]");
+  if (!t) {
+    const studentSearch = e.target.closest("[data-student-search]");
+    if (studentSearch) {
+      openStudentOptions(studentSearch);
+      return;
+    }
+    const calendarAction = e.target.closest("[data-calendar-action]");
+    if (calendarAction && calendarState) {
+      const { input } = calendarState;
+      if (calendarAction.dataset.calendarAction === "select") {
+        const value = calendarAction.dataset.dateValue;
+        input.value = value;
+        calendarState.display.value = fmt(value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        closeDatePicker(true);
+      } else if (calendarAction.dataset.calendarAction === "today") {
+        const value = today();
+        if (!input.dataset.dateMax || value <= input.dataset.dateMax) {
+          input.value = value;
+          calendarState.display.value = fmt(value);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          closeDatePicker(true);
+        }
+      } else {
+        const offset =
+          calendarAction.dataset.calendarAction === "previous" ? -1 : 1;
+        const date = new Date(
+          calendarState.year,
+          calendarState.month + offset,
+          1,
+        );
+        calendarState.year = date.getFullYear();
+        calendarState.month = date.getMonth();
+        renderDatePicker(
+          calendarAction.dataset.calendarAction === "previous"
+            ? '[data-calendar-action="previous"]'
+            : '[data-calendar-action="next"]',
+        );
+      }
+      return;
+    }
+    const dateButton = e.target.closest("[data-open-date]");
+    if (dateButton) {
+      openDatePicker(dateButton.dataset.openDate, dateButton);
+      return;
+    }
+    if (e.target.closest("[data-add-contact]")) {
+      const list = $(".emergency-contact-list tbody");
+      if (!list) return;
+      const row = document.createElement("tr");
+      row.className = "emergency-contact-row";
+      row.dataset.contactRow = String(
+        list.querySelectorAll("[data-contact-row]").length,
+      );
+      row.innerHTML = `<td><input class="contact-name" aria-label="Full name"></td><td><input class="contact-relationship" placeholder="Mother, brother, guardian" aria-label="Relationship"></td><td><input class="contact-age" type="number" min="0" max="150" aria-label="Age"></td><td><input class="contact-phone" type="tel" placeholder="+63..." aria-label="Contact number"></td><td class="contact-actions"><button class="btn s d remove-contact" type="button" data-remove-contact aria-label="Remove contact">${ic("trash")}</button></td>`;
+      list.append(row);
+      syncContacts();
+      return;
+    }
+    const removeButton = e.target.closest("[data-remove-contact]");
+    if (removeButton) {
+      removeButton
+        .closest("[data-contact-row], .emergency-contact-row")
+        ?.remove();
+      syncContacts();
+      return;
+    }
+    return;
+  }
+  const a = t.dataset.a,
+    id = t.dataset.id;
+  if (a === "mclose") {
+    if (e.target === t) close();
+    return;
+  }
+  if (a === "mclose2") {
+    close();
+    return;
+  }
+  if (a === "open") {
+    if (t.tagName === "A") e.preventDefault();
+    ui.view = "students";
+    ui.sel = id;
+    ui.form = null;
+    if (location.hash !== "#students") location.hash = "students";
+    render();
+    top0();
+  } else if (a === "back") {
+    ui.sel = null;
+    render();
+  } else if (a === "theme") {
+    const nx = { system: "light", light: "dark", dark: "system" }[curTheme()];
+    setTheme(nx);
+    toast("Theme: " + nx);
+  } else if (a === "attn") {
+    ui.view = "students";
+    ui.sel = ui.form = null;
+    ui.fc = "noec";
+    ui.q = "";
+    location.hash = "students";
+    render();
+  } else if (a === "new") {
+    ui.view = "students";
+    ui.sel = null;
+    ui.form = { id: null };
+    if (location.hash !== "#students") location.hash = "students";
+    render();
+    top0();
+  } else if (a === "edit") {
+    ui.form = { id };
+    render();
+    top0();
+  } else if (a === "cancel") {
+    ui.form = null;
+    render();
+  } else if (a === "go") {
+    ui.view = t.dataset.v;
+    ui.sel = ui.form = null;
+    location.hash = ui.view;
+    render();
+    if (t.dataset.focus) $("#sq")?.focus();
+  } else if (a === "del")
+    ask(
+      "Delete this health record and its consultations? This can’t be undone.",
+      "Delete record",
+      () => {
+        DB.students = DB.students.filter((s) => s.id !== id);
+        DB.visits = DB.visits.filter((v) => v.sid !== id);
+        ui.sel = null;
+        if (save()) toast("Record deleted");
+        close();
+        render();
+      },
+    );
+  else if (a === "chooseStudent") {
+    const student = stu(t.dataset.sid);
+    const search = $("#v_student_search");
+    const selected = $("#v_s");
+    if (!student || !search || !selected) return;
+    selected.value = student.id;
+    search.value = studentLabel(student);
+    search.focus();
+    closeStudentOptions();
+  } else if (a === "visit") visitModal(t.dataset.vid, t.dataset.sid);
+  else if (a === "viewv") visitSummaryModal(t.dataset.vid);
+  else if (a === "print-profile") printDocument("profile");
+  else if (a === "print-consultation") printDocument("consultation");
+  else if (a === "delv") {
+    const vid = t.dataset.vid;
+    ask("Delete this consultation?", "Delete consultation", () => {
+      DB.visits = DB.visits.filter((v) => v.id !== vid);
+      if (save()) toast("Consultation deleted");
+      close();
+      render();
+    });
+  } else if (a === "yes") {
+    const f = cb;
+    cb = null;
+    f && f();
+  } else if (a === "backup") dataBox("Backup", JSON.stringify(DB));
+  else if (a === "restore") dataBox("Restore from backup", "", true);
+  else if (a === "copy") {
+    const b = $("#box");
+    b.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (x) {}
+    toast(ok ? "Copied" : "Select the text and copy it manually");
+  } else if (a === "doRestore") {
+    try {
+      const d = JSON.parse($("#box").value);
+      if (!Array.isArray(d.students) || !Array.isArray(d.visits)) throw 0;
+      DB = { students: d.students, visits: d.visits };
+      if (save()) toast("Backup restored");
+      close();
+      render();
+    } catch (x) {
+      toast("That isn’t a valid MediSync backup.");
+    }
+  } else if (a === "wipe")
+    ask(
+      "Delete all records and consultations? Make a backup first.",
+      "Delete everything",
+      () => {
+        DB = { students: [], visits: [] };
+        if (save()) toast("All data deleted");
+        close();
+        render();
+      },
+    );
+  else if (a === "csv")
+    dataBox(
+      "Records (CSV)",
+      [KEYS.map((k) => k[1]).join(",")]
+        .concat(
+          DB.students.map((s) => KEYS.map((k) => csvCell(s[k[0]])).join(",")),
+        )
+        .join("\n"),
+    );
+  else if (a === "csvv")
+    dataBox(
+      "Consultations (CSV)",
+      ["Student ID,Student,Date,Concern,Temperature,Treatment,Notes"]
+        .concat(
+          DB.visits.map((v) => {
+            const s = stu(v.sid) || {};
+            return [
+              s.studentId,
+              s.lastName ? fullName(s) : "",
+              v.date,
+              v.concern,
+              v.temp,
+              v.treatment,
+              v.notes,
+            ]
+              .map(csvCell)
+              .join(",");
+          }),
+        )
+        .join("\n"),
+    );
+});
+document.addEventListener("pointerdown", (e) => {
+  if (calendarState && !e.target.closest(".date-control, .date-popover")) {
+    closeDatePicker();
+  }
+  if (!e.target.closest(".student-picker")) closeStudentOptions();
+});
+document.addEventListener("focusin", (e) => {
+  const search = e.target.closest("[data-student-search]");
+  if (!search) {
+    if (!e.target.closest(".student-picker")) closeStudentOptions();
+    return;
+  }
+  openStudentOptions(search);
+});
+document.addEventListener("scroll", positionDatePicker, true);
+addEventListener("resize", positionDatePicker);
+document.addEventListener("keydown", (e) => {
+  const picker = e.target.closest(".student-picker");
+  const options = $("#v_student_options");
+  if (picker && options && !options.hidden) {
+    const choices = [...options.querySelectorAll("[data-student-option]")];
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeStudentOptions();
+      $("#v_student_search")?.focus();
+      closeStudentOptions();
+      return;
+    }
+    if (e.target.matches("[data-student-search]")) {
+      if (e.key === "ArrowDown" && choices.length) {
+        e.preventDefault();
+        choices[0].focus();
+        return;
+      }
+      if (e.key === "Enter" && choices.length) {
+        e.preventDefault();
+        choices[0].click();
+        return;
+      }
+    } else if (e.target.matches("[data-student-option]")) {
+      const index = choices.indexOf(e.target);
+      if (choices.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        choices[
+          (index + (e.key === "ArrowDown" ? 1 : choices.length - 1)) %
+            choices.length
+        ]?.focus();
+        return;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.target.click();
+        return;
+      }
+    }
+  }
+  const dateTrigger = e.target.closest("[data-open-date]");
+  if (dateTrigger && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    openDatePicker(dateTrigger.dataset.openDate, dateTrigger);
+    return;
+  }
+  if (e.key === "Escape" && calendarState) {
+    closeDatePicker(true);
+    e.stopPropagation();
+    return;
+  }
+  if (e.key === "Enter" && e.target.matches("tr.row")) e.target.click();
+  if (e.key === "Escape") close();
+});
+document.addEventListener("input", (e) => {
+  syncCond();
+  syncContacts();
+  syncBmi();
+  const studentSearch = e.target.closest("[data-student-search]");
+  if (studentSearch) {
+    $("#v_s").value = "";
+    renderStudentOptions(studentSearch.value);
+    $("#v_student_options").hidden = false;
+    studentSearch.setAttribute("aria-expanded", "true");
+    return;
+  }
+  const k = e.target.dataset.q;
+  if (!k || k === "range") return;
+  ui[k] = e.target.value;
+  $("#res").innerHTML = ui.view === "consultations" ? consList() : listV();
+});
+document.addEventListener("change", (e) => {
+  if (
+    calendarState &&
+    e.target.matches("[data-calendar-month], [data-calendar-year]")
+  ) {
+    if (e.target.matches("[data-calendar-month]")) {
+      calendarState.month = Number(e.target.value);
+      renderDatePicker(".calendar-month");
+    } else {
+      calendarState.year = Number(e.target.value);
+      renderDatePicker(".calendar-year");
+    }
+    return;
+  }
+  syncCond();
+  syncContacts();
+  syncBmi();
+  const k = e.target.dataset.q;
+  if (k) {
+    ui[k] = e.target.value;
+    if (k === "range") {
+      ui.range = +ui.range;
+      render(1);
+      return;
+    }
+    $("#res").innerHTML = ui.view === "consultations" ? consList() : listV();
+  }
+  if (e.target.dataset.aChange === "theme") setTheme(e.target.value);
+});
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.id === "sform") submitForm(new FormData(f));
+  if (f.id === "vform") {
+    const d = Object.fromEntries(new FormData(f));
+    ["concern", "treatment", "notes"].forEach(
+      (k) => (d[k] = (d[k] || "").trim()),
+    );
+    const er = !d.sid
+      ? "Select a student."
+      : !d.date
+        ? "Enter the date."
+        : !d.concern
+          ? "Enter the health concern."
+          : d.temp && (d.temp < 30 || d.temp > 45)
+            ? "Temperature must be between 30 and 45 °C."
+            : "";
+    if (er) {
+      $("#verr").textContent = er;
+      return;
+    }
+    const vid = f.dataset.vid;
+    if (vid)
+      Object.assign(
+        DB.visits.find((v) => v.id === vid),
+        d,
+      );
+    else DB.visits.push({ id: uid(), ...d });
+    if (save()) {
+      toast(vid ? "Consultation updated" : "Consultation saved");
+      close();
+      render();
+    }
+  }
+});
+function applyTheme(v) {
+  if (v === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", v);
+}
+try {
+  applyTheme(localStorage.getItem("medisync.theme") || "system");
+} catch (e) {}
+const systemThemeMedia = matchMedia("(prefers-color-scheme: dark)");
+systemThemeMedia.addEventListener?.("change", () => {
+  if (curTheme() === "system") {
+    applyTheme("system");
+    render(1);
+  }
+});
+function route() {
+  const h = location.hash.slice(1);
+  if (NAV.some((n) => n[0] === h) && h !== ui.view) {
+    ui.view = h;
+    ui.sel = ui.form = null;
+  }
+  render();
+}
+addEventListener("hashchange", route);
+function tick() {
+  const d = new Date();
+  $("#clock").textContent =
+    d.toLocaleDateString("en", {
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }) +
+    " · " +
+    d.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+}
+tick();
+setInterval(tick, 30000);
+let oc = 0;
+setInterval(() => (oc = 0), 1000);
+const obs = new MutationObserver(() => {
+  if (++oc > 60) {
+    obs.disconnect();
+    return;
+  }
+  if (!window.lucide || !document.querySelector("i[data-lucide]")) return;
+  try {
+    lucide.createIcons({ attrs: { "stroke-width": 1.8 } });
+  } catch (e) {}
+  obs.takeRecords();
+});
+obs.observe(document.body, { childList: true, subtree: true });
+addEventListener("resize", () => moveNv(1));
+document.fonts && document.fonts.ready.then(() => moveNv(1));
+themeIcon();
+$("#logo").innerHTML = ic("heart");
+route();

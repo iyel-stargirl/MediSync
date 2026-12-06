@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>MediSync</title>
+    <link rel="stylesheet" href="assets/css/styles.css" />
+  </head>
+  <body>
+    <header class="tb">
+      <a class="brand" href="#dashboard">
+        <span class="logo" id="logo"></span>
+        MediSync
+      </a>
+
+      <nav aria-label="Main">
+        <span class="nv" id="nv"></span>
+        <div id="nl"></div>
+      </nav>
+
+      <div class="tr">
+        <span class="clock" id="clock"></span>
+        <button
+          class="rb"
+          id="thb"
+          data-a="theme"
+          aria-label="Change theme"
+        ></button>
+      </div>
+    </header>
+
+    <main id="main"></main>
+    <div id="modal"></div>
+    <div id="toasts" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-is@18.3.1/umd/react-is.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/recharts@2.12.7/umd/Recharts.js"></script>
+
+    <script src="assets/js/core.js"></script>
+    <script src="assets/js/views/students.js"></script>
+    <script src="assets/js/views/consultations.js"></script>
+    <script src="assets/js/views/dashboard.js"></script>
+    <script src="assets/js/views/reports.js"></script>
+    <script src="assets/js/views/settings.js"></script>
+    <script src="assets/js/app.js"></script>
+  </body>
+</html>
