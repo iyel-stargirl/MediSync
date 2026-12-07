@@ -158,6 +158,7 @@ function submitForm(fd) {
   KEYS.forEach((f) => (v[f[0]] = String(fd.get(f[0]) ?? "").trim()));
   Object.assign(v, normalizeStudentRecord(v));
   const id = ui.form.id,
+    previous = id ? { ...stu(id) } : null,
     e = validate(v, id);
   if (Object.keys(e).length) {
     $("#main").innerHTML = formV(e, v);
@@ -176,10 +177,29 @@ function submitForm(fd) {
   }
   rec.updatedAt = Date.now();
   if (save()) {
+    const subject = `${fullName(rec)} (ID ${rec.studentId})`;
+    if (!previous) {
+      recordAudit("student", `Added student profile for ${subject}.`);
+    } else {
+      const changedFields = KEYS.filter(
+        ([key]) =>
+          JSON.stringify(previous[key] ?? "") !==
+          JSON.stringify(v[key] ?? ""),
+      ).map(([, label]) => label);
+      if (changedFields.length)
+        recordAudit(
+          "student",
+          `Updated student profile for ${subject}. Changed: ${changedFields.join(", ")}.`,
+        );
+    }
     toast(id ? "Record updated" : "Record saved");
     ui.form = null;
     ui.sel = rec.id;
     render();
+  } else if (previous) {
+    Object.assign(rec, previous);
+  } else {
+    DB.students = DB.students.filter((student) => student !== rec);
   }
 }
 
@@ -330,7 +350,7 @@ function profileV() {
 <button class="btn s" data-a="back" style="margin-bottom:14px">${ic("back")}All records</button>
 <div class="hd profile-header"><div><h2>${esc(fullName(s))}</h2><span class="muted">ID ${esc(s.studentId)} · ${age(s.dob)} yrs · ${esc(normalizeStudentText("grade", s.grade)) || "No grade set"}</span></div>
 <div class="a profile-actions"><button class="btn" data-a="print-profile" aria-label="Print student profile">${ic("printer")}Print</button><button class="btn" data-a="visit" data-sid="${s.id}">${ic("act")}Add consultation</button><button class="btn" data-a="edit" data-id="${s.id}">${ic("edit")}Edit</button><button class="btn d" data-a="del" data-id="${s.id}">${ic("trash")}Delete</button></div></div>
-<div class="grid g2 profile-record-grid" style="margin-bottom:16px"><div class="grid">${sec("Student identification", ["lastName", "firstName", "middleName", "studentId", "suffix", "dob", "sex", "grade"], "profile-identification")}${sec("Medical information", ["conditions", "allergies", "medications"])}${sec("Past and family history", ["pastMedicalHistory", "familyMedicalHistory"])}${sec("Personal and social history", ["personalSocialHistory"])}${sec("Review of systems", ["reviewSystems", "physicalReview"])}</div>
+<div class="grid g2 profile-record-grid" style="margin-bottom:16px"><div class="grid">${sec("Student identification", ["lastName", "firstName", "middleName", "studentId", "suffix", "dob", "sex", "grade"], "profile-identification")}${sec("Medical information", ["conditions", "allergies", "medications"])}${sec("Past and family history", ["pastMedicalHistory", "familyMedicalHistory"])}${sec("Social history", ["personalSocialHistory"])}${sec("Review of systems", ["reviewSystems", "physicalReview"])}</div>
 <div class="grid" style="align-content:start">${sec("Health profile", ["bloodType", "height", "weight"])}<div class="card bmi-profile-card ${Number(s.height) > 0 && Number(s.weight) > 0 ? "" : "print-empty"}"><div class="bmi-profile-heading"><h2>BMI</h2></div><div class="bmi-profile-value">${bmiMarkup}</div></div>${sec("OB-Gyne history", ["menarche", "menstrualInterval", "menstrualDuration", "menstrualSymptoms"])}${sec("Immunizations and nutrition", ["immunizations", "nutrition"])}<div class="card ${emergencyMarkup && !emergencyMarkup.includes("Not recorded") ? "" : "print-empty"}"><h2>Emergency contacts</h2>${emergencyMarkup}</div>${sec("Health notes", ["notes"], "profile-notes")}</div></div>
 <div class="card profile-consultation-history"><h2>Consultation history</h2>${vs.length ? visTable(vs, false) : '<div class="empty"><b>No consultations yet</b>Record a visit to start the history.</div>'}</div>`;
 }

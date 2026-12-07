@@ -40,11 +40,11 @@ ${preferenceToggle("reduceMotion", "Reduce motion", "Turn off app animations and
       <div class="backup-status-heading"><strong>${backupDue ? "Backup recommended" : "Backup status"}</strong><span>Last downloaded: ${lastBackupLabel}</span></div>
       <small>${backupMessage}</small>
     </div>
-    <div class="qa settings-actions"><button class="btn" data-a="backup">${ic("download")}Download backup</button><button class="btn" data-a="restore">Restore from file</button><button class="btn d" data-a="wipe">${ic("trash")}Delete all data</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div>
+    <div class="qa settings-actions"><button class="btn" data-a="backup">${ic("download")}Download backup</button><button class="btn" data-a="restore">Restore from file</button><button class="btn d" data-a="wipe">${ic("trash")}Delete records</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div>
   </div>
   <div class="settings-section settings-privacy">
     <h2>Data and privacy</h2>
-    <p class="muted">Student records and preferences stay in this browser. They are not uploaded to Vercel or shared with other users. Clearing browser data may erase records, so keep a secure backup.</p>
+    <p class="muted">Student records, activity history, and preferences stay in this browser. They are not uploaded to Vercel or synced to other devices. Clearing browser data may erase records, so keep a secure backup.</p>
   </div>
 </section>
 </div>`;

@@ -3,6 +3,7 @@ const NAV = [
   ["students", "Student records", "users"],
   ["consultations", "Consultations", "act"],
   ["reports", "Reports", "file"],
+  ["activity", "Audit log", "history"],
   ["settings", "Settings", "set"],
 ];
 const SUB = {
@@ -10,6 +11,7 @@ const SUB = {
   students: "Search, view and manage health profiles",
   consultations: "All health visits",
   reports: "Summaries of recorded health information",
+  activity: "Recent changes made in this browser",
   settings: "Appearance and data",
 };
 let rcRoot = null;
@@ -199,7 +201,6 @@ function finishLoading() {
   );
 }
 function enter0() {
-  const dashboard = ui.view === "dashboard";
   const els = [
     ...document.querySelectorAll(
       "#main .ph,#main .card,#main>.hd,#main>.btn,#main>p",
@@ -208,11 +209,11 @@ function enter0() {
   els.forEach((e) => (e.style.opacity = 0));
   M.animate(
     els,
-    { opacity: 1, y: [dashboard ? 10 : 14, 0] },
+    { opacity: 1, y: [10, 0] },
     {
-      duration: dashboard ? 0.78 : 0.5,
-      delay: M.stagger(dashboard ? 0.055 : 0.045),
-      ease: dashboard ? [0.4, 0, 0.2, 1] : EZ,
+      duration: 0.78,
+      delay: M.stagger(0.055),
+      ease: [0.4, 0, 0.2, 1],
     },
   );
   document.querySelectorAll(".m b").forEach((b) => {
@@ -254,6 +255,7 @@ function render(quiet) {
           students: studV,
           consultations: consV,
           reports: repV,
+          activity: auditV,
           settings: setV,
         }[ui.view]();
   const n = NAV.find((x) => x[0] === ui.view),
@@ -453,6 +455,18 @@ function downloadCsv(filename, headers, rows, label) {
   );
   toast(`${label} downloaded.`);
 }
+function downloadAuditCsv() {
+  const headers = ["Date and time", "Category", "Description"];
+  const rows = AUDIT.map((event) => [
+    new Date(event.at).toLocaleString("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }),
+    AUDIT_LABELS[event.kind] || "Activity",
+    auditDescription(event),
+  ]);
+  downloadCsv("MediSync-activity-log", headers, rows, "Activity log");
+}
 function parseCsvRows(text) {
   const rows = [];
   let row = [],
@@ -650,6 +664,10 @@ async function importStudentCsvFiles(files) {
         DB = previous;
         return;
       }
+      recordAudit(
+        "import",
+        `Imported ${students.length} student profiles from CSV. Skipped ${duplicates} duplicates and ${invalid} invalid rows.`,
+      );
       toast(
         `Imported ${students.length} student profiles. Skipped ${duplicates} duplicate and ${invalid} invalid rows.`,
       );
@@ -697,6 +715,10 @@ function downloadBackup() {
     `MediSync-backup-${today()}.json`,
     JSON.stringify(backup, null, 2),
     "application/json;charset=utf-8",
+  );
+  recordAudit(
+    "backup",
+    `Downloaded a backup containing ${DB.students.length} student profiles and ${DB.visits.length} consultations.`,
   );
   try {
     localStorage.setItem(BACKUP_STATUS_KEY, String(timestamp));
@@ -748,6 +770,10 @@ async function restoreBackupFile(file) {
         DB = previous;
         return;
       }
+      recordAudit(
+        "restore",
+        `Restored a backup with ${students.length} student profiles and ${visits.length} consultations.`,
+      );
       toast("Backup restored.");
       close();
       render();
@@ -885,6 +911,18 @@ document.addEventListener("click", (e) => {
       String(PREFS[preferenceKey]),
     );
     applyAccessibilityPreferences(preferenceToggle);
+    const preferenceLabels = {
+      compact: "Compact layout",
+      largeText: "Larger text",
+      reduceMotion: "Reduce motion",
+    };
+    const preferenceLabel =
+      preferenceToggle.querySelector("strong")?.textContent?.trim() ||
+      preferenceLabels[preferenceKey];
+    recordAudit(
+      "settings",
+      `${capitalizeFirstText(preferenceLabel)} ${PREFS[preferenceKey] ? "enabled" : "disabled"}.`,
+    );
     return;
   }
   const t = e.target.closest("[data-a]");
@@ -976,6 +1014,9 @@ document.addEventListener("click", (e) => {
       return;
     ui.reportPages[category] = page;
     render();
+  } else if (a === "audit-page") {
+    setAuditPage(Number(t.dataset.page));
+    return;
   } else if (a === "mclose2") {
     close();
     return;
@@ -1027,10 +1068,25 @@ document.addEventListener("click", (e) => {
       "Delete this health record and its consultations? This can’t be undone.",
       "Delete record",
       () => {
+        const student = stu(id);
+        const removedVisits = DB.visits.filter((visit) => visit.sid === id)
+          .length;
+        const previousStudents = DB.students;
+        const previousVisits = DB.visits;
         DB.students = DB.students.filter((s) => s.id !== id);
         DB.visits = DB.visits.filter((v) => v.sid !== id);
         ui.sel = null;
-        if (save()) toast("Record deleted");
+        if (save()) {
+          recordAudit(
+            "student",
+            `Deleted student profile for ${fullName(student)} (ID ${student.studentId}) and ${removedVisits} related consultations.`,
+          );
+          toast("Record deleted");
+        } else {
+          DB.students = previousStudents;
+          DB.visits = previousVisits;
+          ui.sel = id;
+        }
         close();
         render();
       },
@@ -1051,8 +1107,17 @@ document.addEventListener("click", (e) => {
   else if (a === "delv") {
     const vid = t.dataset.vid;
     ask("Delete this consultation?", "Delete consultation", () => {
+      const visit = DB.visits.find((item) => item.id === vid);
+      const student = visit ? stu(visit.sid) : null;
+      const previousVisits = DB.visits;
       DB.visits = DB.visits.filter((v) => v.id !== vid);
-      if (save()) toast("Consultation deleted");
+      if (save()) {
+        recordAudit(
+          "consultation",
+          `Deleted a consultation${student ? ` for ${fullName(student)}` : ""}${visit?.date ? ` dated ${fmt(visit.date)}` : ""}.`,
+        );
+        toast("Consultation deleted");
+      } else DB.visits = previousVisits;
       close();
       render();
     });
@@ -1061,6 +1126,35 @@ document.addEventListener("click", (e) => {
     cb = null;
     f && f();
   } else if (a === "backup") downloadBackup();
+  else if (a === "download-audit") downloadAuditCsv();
+  else if (a === "delete-audit") {
+    const entry = AUDIT.find((item) => item.id === id);
+    if (!entry) {
+      toast("Activity entry not found.");
+      return;
+    }
+    ask(
+      "Delete this activity entry? This cannot be undone.",
+      "Delete entry",
+      () => {
+        if (deleteAuditEntry(id)) toast("Activity entry deleted.");
+        close();
+        render();
+      },
+    );
+  } else if (a === "clear-audit")
+    ask(
+      "Clear all activity history from this browser? This cannot be undone.",
+      "Clear log",
+      () => {
+        if (clearAuditLog()) {
+          resetAuditPage();
+          toast("Activity history cleared.");
+        }
+        close();
+        render();
+      },
+    );
   else if (a === "import-csv") {
     const input = $("#studentCsvFiles");
     if (!input) {
@@ -1078,11 +1172,20 @@ document.addEventListener("click", (e) => {
     input.click();
   } else if (a === "wipe")
     ask(
-      "Delete all records and consultations? Make a backup first.",
+      "Delete all student records and consultations? The activity log will be kept.",
       "Delete everything",
       () => {
+        const studentCount = DB.students.length;
+        const visitCount = DB.visits.length;
+        const previous = DB;
         DB = { students: [], visits: [] };
-        if (save()) toast("All data deleted");
+        if (save()) {
+          recordAudit(
+            "system",
+            `Deleted all records: ${studentCount} student profiles and ${visitCount} consultations. The activity log was retained.`,
+          );
+          toast("All records deleted");
+        } else DB = previous;
         close();
         render();
       },
@@ -1309,16 +1412,52 @@ document.addEventListener("submit", (e) => {
       return;
     }
     const vid = f.dataset.vid;
-    if (vid)
-      Object.assign(
-        DB.visits.find((v) => v.id === vid),
-        d,
-      );
-    else DB.visits.push({ id: uid(), ...d });
+    const existingVisit = vid
+      ? DB.visits.find((visit) => visit.id === vid)
+      : null;
+    if (vid && !existingVisit) {
+      toast("Consultation not found.");
+      return;
+    }
+    const previous = existingVisit ? { ...existingVisit } : null;
+    const newVisit = existingVisit ? null : { id: uid(), ...d };
+    if (existingVisit) Object.assign(existingVisit, d);
+    else DB.visits.push(newVisit);
     if (save()) {
+      const student = stu(d.sid);
+      if (!vid) {
+        recordAudit(
+          "consultation",
+          `Recorded a consultation for ${student ? fullName(student) : "a student"} on ${fmt(d.date)}.`,
+        );
+      } else if (previous) {
+        const labels = {
+          sid: "Student",
+          date: "Date",
+          concern: "Health concern",
+          temp: "Temperature",
+          treatment: "Treatment",
+          notes: "Notes",
+        };
+        const changedFields = Object.entries(labels)
+          .filter(
+            ([key]) =>
+              String(previous[key] ?? "") !== String(d[key] ?? ""),
+          )
+          .map(([, label]) => label);
+        if (changedFields.length)
+          recordAudit(
+            "consultation",
+            `Updated a consultation for ${student ? fullName(student) : "a student"}. Changed: ${changedFields.join(", ")}.`,
+          );
+      }
       toast(vid ? "Consultation updated" : "Consultation saved");
       close();
       render();
+    } else if (existingVisit) {
+      Object.assign(existingVisit, previous);
+    } else {
+      DB.visits = DB.visits.filter((visit) => visit !== newVisit);
     }
   }
 });

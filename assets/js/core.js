@@ -15,6 +15,7 @@ const P = {
     '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   alg: '<path d="m10.29 3.86-8.18 14.14A2 2 0 0 0 3.83 21h16.34a2 2 0 0 0 1.72-3l-8.18-14.14a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
+  next: '<path d="m9 18 6-6-6-6"/>',
   arr: '<path d="M7 17 17 7M7 7h10v10"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   ok: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -26,6 +27,9 @@ const P = {
     '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
   download:
     '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+  history:
+    '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
 };
 const LM = {
   home: "layout-dashboard",
@@ -41,6 +45,7 @@ const LM = {
   heart: "heart-pulse",
   alg: "triangle-alert",
   back: "chevron-left",
+  next: "chevron-right",
   arr: "arrow-up-right",
   moon: "moon",
   ok: "circle-check",
@@ -49,6 +54,8 @@ const LM = {
   calendar: "calendar",
   printer: "printer",
   download: "download",
+  history: "history",
+  x: "x",
 };
 const ic = (n) =>
   window.lucide
@@ -68,6 +75,8 @@ const uid = () =>
 const today = () => new Date().toISOString().slice(0, 10);
 const KEY = "medisync.v1";
 const PREFS_KEY = "medisync.preferences.v1";
+const AUDIT_KEY = "medisync.audit.v1";
+const AUDIT_LIMIT = 500;
 const BACKUP_STATUS_KEY = "medisync.backup.lastDownloadedAt";
 const BACKUP_REMINDER_MS = 30 * 24 * 60 * 60 * 1000;
 const PREFS = { compact: false, largeText: false, reduceMotion: false };
@@ -261,9 +270,16 @@ function themeIcon() {
   b.setAttribute("aria-label", "Theme: " + t + ". Click to change");
 }
 function setTheme(v) {
+  const previous = curTheme();
+  let saved = true;
   try {
     localStorage.setItem("medisync.theme", v);
-  } catch (x) {}
+  } catch (error) {
+    saved = false;
+    console.error("Could not save theme preference.", error);
+    toast("Theme changed, but could not be saved in this browser.");
+  }
+  if (saved && previous !== v) recordAudit("settings", `Changed theme to ${v}.`);
   const apply = () => {
     applyTheme(v);
     render(1);
@@ -341,27 +357,87 @@ function save() {
   }
 }
 function toast(m) {
-  const bad = /fix the|Could not|isn’t a valid|record first|manually/.test(m),
+  const bad = /fix the|could not|isn’t a valid|record first|manually/i.test(m),
     box = $("#toasts"),
     t = document.createElement("div");
+  if (!box) return;
   t.className = "toast" + (bad ? " bad" : "");
   t.setAttribute("role", bad ? "alert" : "status");
-  t.innerHTML = ic(bad ? "alg" : "ok") + "<span></span>";
-  t.lastChild.textContent = m;
-  while (box.children.length >= 3) box.firstChild.remove();
+  t.innerHTML = `${ic(bad ? "alg" : "ok")}<span class="toast-message"></span><button class="toast-close" type="button" aria-label="Dismiss notification">${ic("x")}</button>`;
+  t.querySelector(".toast-message").textContent = m;
+  while (box.children.length >= 3) {
+    const oldest = box.firstElementChild;
+    clearTimeout(oldest.toastTimer);
+    oldest.remove();
+  }
+  const dismiss = () => {
+    if (!t.isConnected || t.classList.contains("is-leaving")) return;
+    clearTimeout(t.toastTimer);
+    t.classList.remove("is-visible");
+    t.classList.add("is-leaving");
+    setTimeout(() => t.remove(), RM ? 0 : 180);
+  };
+  t.querySelector(".toast-close").addEventListener("click", dismiss);
   box.append(t);
-  if (M && !RM)
-    M.animate(
-      t,
-      { opacity: [0, 1], y: [22, 0], scale: [0.95, 1] },
-      { type: "spring", stiffness: 420, damping: 32 },
-    );
-  setTimeout(() => {
-    if (M && !RM) {
-      M.animate(t, { opacity: 0, y: 8, scale: 0.97 }, { duration: 0.2 });
-      setTimeout(() => t.remove(), 210);
-    } else t.remove();
-  }, 3400);
+  requestAnimationFrame(() => t.classList.add("is-visible"));
+  t.toastTimer = setTimeout(dismiss, 3000);
+}
+let AUDIT = [];
+try {
+  const storedAudit = localStorage.getItem(AUDIT_KEY);
+  if (storedAudit) {
+    const parsedAudit = JSON.parse(storedAudit);
+    if (!Array.isArray(parsedAudit))
+      throw new Error("Stored activity log is not a list.");
+    AUDIT = parsedAudit
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.id === "string" &&
+          typeof entry.kind === "string" &&
+          typeof entry.description === "string" &&
+          typeof entry.at === "string" &&
+          Number.isFinite(Date.parse(entry.at)),
+      )
+      .slice(0, AUDIT_LIMIT);
+    if (AUDIT.length !== parsedAudit.length)
+      console.warn("Ignored invalid entries in the saved activity log.");
+  }
+} catch (error) {
+  console.error("Could not read the saved activity log.", error);
+  toast("Could not read the activity log saved in this browser.");
+}
+function saveAudit(next, failureMessage) {
+  try {
+    localStorage.setItem(AUDIT_KEY, JSON.stringify(next));
+    AUDIT = next;
+    return true;
+  } catch (error) {
+    console.error("Could not update the activity log.", error);
+    toast(failureMessage);
+    return false;
+  }
+}
+function recordAudit(kind, description) {
+  const event = {
+    id: uid(),
+    kind,
+    description,
+    at: new Date().toISOString(),
+  };
+  return saveAudit(
+    [event, ...AUDIT].slice(0, AUDIT_LIMIT),
+    "The change was saved, but its activity log entry could not be saved.",
+  );
+}
+function deleteAuditEntry(id) {
+  const next = AUDIT.filter((entry) => entry.id !== id);
+  if (next.length === AUDIT.length) return false;
+  return saveAudit(next, "Could not delete the activity entry.");
+}
+function clearAuditLog() {
+  if (!AUDIT.length) return true;
+  return saveAudit([], "Could not clear the activity log.");
 }
 const has = (v) =>
   !!v && !/^(none|n\/a|na|nil|no|-)\.?$/i.test(String(v).trim());
@@ -519,7 +595,7 @@ const F = [
     ],
   ],
   [
-    "Personal and social history",
+    "Social history",
     [
       [
         "personalSocialHistory",
